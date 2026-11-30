@@ -16,6 +16,8 @@ from db import ReportStore
 from rag import retrieve_curriculum_context, resolve_query_context
 from schemas import (
     AuthResponse,
+    ChecklistRatingRecord,
+    ChecklistRatingUpsert,
     CoachChatRequest,
     CoachChatResponse,
     CoachLoginRequest,
@@ -81,7 +83,7 @@ def _call_free_llm(prompt: str, system_prompt: str) -> tuple[str | None, str | N
             method="POST",
         )
         try:
-            with request.urlopen(req, timeout=12) as resp:
+            with request.urlopen(req, timeout=25) as resp:
                 body = json.loads(resp.read().decode("utf-8"))
                 text = (
                     body.get("choices", [{}])[0]
@@ -91,8 +93,8 @@ def _call_free_llm(prompt: str, system_prompt: str) -> tuple[str | None, str | N
                 )
                 if text:
                     return text, f"openrouter-free:{model}"
-        except (error.URLError, TimeoutError, ValueError, KeyError, IndexError):
-            pass
+        except Exception as exc:
+            print("[free-llm] OpenRouter error:", type(exc).__name__, exc)
 
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
     if gemini_key:
@@ -115,7 +117,7 @@ def _call_free_llm(prompt: str, system_prompt: str) -> tuple[str | None, str | N
             method="POST",
         )
         try:
-            with request.urlopen(req, timeout=12) as resp:
+            with request.urlopen(req, timeout=25) as resp:
                 body = json.loads(resp.read().decode("utf-8"))
                 parts = (
                     body.get("candidates", [{}])[0]
@@ -314,7 +316,7 @@ def coach_chat(req: CoachChatRequest) -> CoachChatResponse:
         f"Coach Question: {text}\n\n"
         "Curriculum Context:\n"
         + "\n".join(f"- {line}" for line in context_lines)
-        + "\n\nRespond with short, scannable lines (no 'Question:' echo)."
+        + "\n\nRespond with short, scannable lines on separate lines (no 'Question:' echo). Use plain ASCII punctuation (-, x, *) rather than special dashes or multiplication symbols."
     )
 
     llm_reply, llm_mode = _call_free_llm(llm_prompt, system_prompt)
