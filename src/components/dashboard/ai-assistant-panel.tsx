@@ -13,6 +13,8 @@ import {
   UserRound,
   Maximize2,
   Loader2,
+  Copy,
+  Check,
 } from "lucide-react";
 
 import { motion } from "motion/react";
@@ -22,6 +24,9 @@ import { cn } from "@/lib/utils";
 const BACKEND_URL_STORAGE_KEY = "coachai_backend_url_v1";
 const DEFAULT_GROUP_STORAGE_KEY = "coachai_default_group_v1";
 const DEFAULT_BACKEND_URL = "";
+
+const AGE_GROUPS = ["U8", "U10", "U12 (B)", "U12 (A)", "U14-16"] as const;
+const WEEKS = [1, 2, 3, 4] as const;
 
 interface ChatMessage {
   id: string;
@@ -39,7 +44,7 @@ const initialMessages: ChatMessage[] = [
     id: "welcome",
     role: "assistant",
     content:
-      "Welcome, Coach! Ask me about Month 1 basketball drills, 60-minute court sessions, 30-minute post-practice fitness conditioning, or age-group adaptations.",
+      "Welcome, Coach! Choose an age group and week above or ask about Month 1 basketball drills, 60m court sessions, 30m post-practice fitness, or 90m Saturday blocks.",
   },
 ];
 
@@ -52,6 +57,13 @@ function getBackendBaseUrl(): string {
   return saved.replace(/\/+$/, "");
 }
 
+function formatAssistantLines(content: string): string[] {
+  return content
+    .split(/\n+/)
+    .map((line) => line.replace(/^-\s*/, "").trim())
+    .filter(Boolean);
+}
+
 export function AIAssistantPanel({
   fullPage = false,
 }: AIAssistantPanelProps) {
@@ -61,8 +73,19 @@ export function AIAssistantPanel({
   const [backendConnected, setBackendConnected] = useState<boolean | null>(
     null
   );
+  const [selectedGroup, setSelectedGroup] = useState<string>("U12 (A)");
+  const [selectedWeek, setSelectedWeek] = useState<number>(1);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const messagesContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const savedGroup = localStorage.getItem(DEFAULT_GROUP_STORAGE_KEY)?.trim();
+    if (savedGroup && (AGE_GROUPS as readonly string[]).includes(savedGroup)) {
+      setSelectedGroup(savedGroup);
+    }
+  }, []);
 
   useEffect(() => {
     const container = messagesContainerRef.current;
@@ -85,11 +108,23 @@ export function AIAssistantPanel({
         }
       }
     }
-    probeHealth();
+    void probeHealth();
     return () => {
       cancelled = true;
     };
   }, []);
+
+  async function handleCopyMessage(id: string, text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
+      setTimeout(() => {
+        setCopiedId((prev) => (prev === id ? null : prev));
+      }, 1600);
+    } catch {
+      // Ignore clipboard permission restrictions
+    }
+  }
 
   async function sendMessage(value: string) {
     const content = value.trim();
@@ -105,19 +140,14 @@ export function AIAssistantPanel({
     setInput("");
     setIsSending(true);
 
-    const activeAgeGroup =
-      (typeof window !== "undefined" &&
-        localStorage.getItem(DEFAULT_GROUP_STORAGE_KEY)) ||
-      "U12 (A)";
-
     try {
       const response = await fetch(`${getBackendBaseUrl()}/api/v1/coach/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: content,
-          age_group: activeAgeGroup,
-          week: 1,
+          age_group: selectedGroup,
+          week: selectedWeek,
         }),
       });
 
@@ -139,7 +169,7 @@ export function AIAssistantPanel({
           role: "assistant",
           content: data.reply,
           meta: data.grounded_topics?.length
-            ? `Topics: ${data.grounded_topics.join(" · ")}`
+            ? `${selectedGroup} · Week ${selectedWeek} · ${data.grounded_topics.join(" · ")}`
             : data.model_mode,
         },
       ]);
@@ -174,67 +204,97 @@ export function AIAssistantPanel({
     <motion.section
       initial={false}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4 }}
+      transition={{ duration: 0.35 }}
       className={cn(
         "flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-sm",
         fullPage
-          ? "h-[calc(100dvh-12rem)] min-h-96 md:h-[calc(100dvh-9rem)]"
+          ? "min-h-[34rem] lg:h-[calc(100dvh-11rem)]"
           : "h-160"
       )}
     >
       {/* Assistant header */}
-      <div className="flex items-center gap-3 border-b p-4">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
-          <Sparkles className="h-5 w-5" />
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
+            <Sparkles className="h-5 w-5" />
+          </div>
 
-        <div className="min-w-0 flex-1">
-          <h2 className="text-sm font-bold sm:text-base">
-            AI Coaching Assistant
-          </h2>
+          <div className="min-w-0">
+            <h2 className="text-sm font-bold sm:text-base">
+              AI Coaching Assistant
+            </h2>
 
-          <div className="mt-1 flex items-center gap-1.5">
-            <span
-              className={cn(
-                "h-2 w-2 rounded-full",
-                backendConnected === true
-                  ? "bg-emerald-500"
+            <div className="mt-0.5 flex items-center gap-1.5">
+              <span
+                className={cn(
+                  "h-2 w-2 rounded-full",
+                  backendConnected === true
+                    ? "bg-emerald-500"
+                    : backendConnected === false
+                    ? "bg-amber-500"
+                    : "bg-slate-400"
+                )}
+              />
+
+              <span className="text-xs text-muted-foreground">
+                {backendConnected === true
+                  ? "CoachAI cloud connected"
                   : backendConnected === false
-                  ? "bg-amber-500"
-                  : "bg-slate-400"
-              )}
-            />
-
-            <span className="text-xs text-muted-foreground">
-              {backendConnected === true
-                ? "CoachAI cloud connected"
-                : backendConnected === false
-                ? "Waking cloud assistant..."
-                : "Checking connection..."}
-            </span>
+                  ? "Waking cloud assistant..."
+                  : "Checking connection..."}
+              </span>
+            </div>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={resetConversation}
-          aria-label="Reset conversation"
-          title="Reset conversation"
-          className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        >
-          <RotateCcw className="h-4 w-4" />
-        </button>
+        <div className="flex items-center gap-2">
+          <select
+            aria-label="Age group"
+            value={selectedGroup}
+            onChange={(e) => setSelectedGroup(e.target.value)}
+            className="h-8 rounded-lg border bg-background px-2.5 text-xs font-medium outline-none focus:border-primary"
+          >
+            {AGE_GROUPS.map((group) => (
+              <option key={group} value={group}>
+                {group}
+              </option>
+            ))}
+          </select>
 
-        {!fullPage && (
-          <Link
-            href="/ai-coach"
-            aria-label="Open full AI Coach page"
-            title="Expand assistant"
+          <select
+            aria-label="Training week"
+            value={selectedWeek}
+            onChange={(e) => setSelectedWeek(Number(e.target.value))}
+            className="h-8 rounded-lg border bg-background px-2.5 text-xs font-medium outline-none focus:border-primary"
+          >
+            {WEEKS.map((wk) => (
+              <option key={wk} value={wk}>
+                Week {wk}
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            onClick={resetConversation}
+            aria-label="Reset conversation"
+            title="Reset conversation"
             className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
-            <Maximize2 className="h-4 w-4" />
-          </Link>
-        )}
+            <RotateCcw className="h-4 w-4" />
+          </button>
+
+          {!fullPage && (
+            <Link
+              href="/ai-coach"
+              aria-label="Open full AI Coach page"
+              title="Expand assistant"
+              className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <Maximize2 className="h-4 w-4" />
+            </Link>
+          )}
+        </div>
       </div>
 
       {/* Chat messages */}
@@ -243,16 +303,17 @@ export function AIAssistantPanel({
         role="log"
         aria-label="Chat conversation"
         aria-live="polite"
-        className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-background/40 p-4"
+        className="min-h-0 flex-1 space-y-5 overflow-y-auto bg-background/40 p-5"
       >
         {messages.map((message) => {
           const isAssistant = message.role === "assistant";
+          const lines = isAssistant ? formatAssistantLines(message.content) : [];
 
           return (
             <div
               key={message.id}
               className={cn(
-                "flex items-start gap-2",
+                "flex items-start gap-3",
                 !isAssistant && "flex-row-reverse"
               )}
             >
@@ -273,17 +334,52 @@ export function AIAssistantPanel({
 
               <div
                 className={cn(
-                  "max-w-[85%] min-w-0 rounded-2xl px-3.5 py-3 text-sm leading-relaxed wrap-break-word",
+                  "max-w-[85%] min-w-0 rounded-2xl px-4 py-3.5 text-sm leading-relaxed wrap-break-word",
                   isAssistant
-                    ? "rounded-tl-sm border bg-card text-card-foreground"
+                    ? "rounded-tl-sm border bg-card text-card-foreground shadow-2xs"
                     : "rounded-tr-sm bg-secondary text-secondary-foreground"
                 )}
               >
-                <p>{message.content}</p>
-                {message.meta && (
-                  <p className="mt-1.5 text-[11px] text-muted-foreground">
-                    {message.meta}
-                  </p>
+                {isAssistant && lines.length > 1 ? (
+                  <ul className="space-y-2.5">
+                    {lines.map((line, idx) => (
+                      <li
+                        key={`${message.id}-${idx}`}
+                        className="border-b border-border/50 pb-2 last:border-b-0 last:pb-0"
+                      >
+                        {line}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p>{message.content}</p>
+                )}
+
+                {(message.meta || isAssistant) && (
+                  <div className="mt-2.5 flex items-center justify-between gap-3 pt-1 text-[11px] text-muted-foreground">
+                    <span>{message.meta ?? ""}</span>
+                    {isAssistant && message.id !== "welcome" && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleCopyMessage(message.id, message.content)
+                        }
+                        className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                      >
+                        {copiedId === message.id ? (
+                          <>
+                            <Check className="h-3 w-3 text-emerald-500" />
+                            <span>Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3 w-3" />
+                            <span>Copy</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
             </div>
@@ -291,30 +387,32 @@ export function AIAssistantPanel({
         })}
 
         {messages.length === 1 && (
-          <div className="space-y-2 pt-3">
+          <div className="space-y-2.5 pt-2">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               Suggested questions
             </p>
 
-            {suggestedPrompts.map((prompt) => (
-              <button
-                key={prompt}
-                type="button"
-                onClick={() => void sendMessage(prompt)}
-                className="group flex w-full items-center justify-between gap-2 rounded-xl border bg-card p-3 text-left text-xs leading-relaxed transition-colors hover:border-primary/50 hover:bg-accent"
-              >
-                <span>{prompt}</span>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {suggestedPrompts.map((prompt) => (
+                <button
+                  key={prompt}
+                  type="button"
+                  onClick={() => void sendMessage(prompt)}
+                  className="group flex items-center justify-between gap-2.5 rounded-xl border bg-card p-3.5 text-left text-xs leading-relaxed transition-colors hover:border-primary/50 hover:bg-accent"
+                >
+                  <span>{prompt}</span>
 
-                <ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground group-hover:text-primary" />
-              </button>
-            ))}
+                  <ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground group-hover:text-primary" />
+                </button>
+              ))}
+            </div>
           </div>
         )}
       </div>
 
       {/* Message input */}
-      <div className="border-t bg-card p-3">
-        <form onSubmit={handleSubmit} className="flex items-center gap-2">
+      <div className="border-t bg-card px-5 py-3.5">
+        <form onSubmit={handleSubmit} className="flex items-center gap-2.5">
           <input
             type="text"
             value={input}
@@ -323,7 +421,7 @@ export function AIAssistantPanel({
             aria-label="Your message"
             maxLength={1000}
             disabled={isSending}
-            className="h-11 min-w-0 flex-1 rounded-xl border bg-background px-3 text-sm outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/20"
+            className="h-11 min-w-0 flex-1 rounded-xl border bg-background px-3.5 text-sm outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/20"
           />
 
           <button
@@ -340,7 +438,7 @@ export function AIAssistantPanel({
           </button>
         </form>
 
-        <p className="mt-2 text-center text-[10px] leading-relaxed text-muted-foreground">
+        <p className="mt-2 text-center text-[11px] leading-relaxed text-muted-foreground">
           Avoid sharing personal player information.
         </p>
       </div>
