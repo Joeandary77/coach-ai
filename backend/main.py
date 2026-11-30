@@ -9,6 +9,7 @@ from auth import (
     decode_access_token,
     get_auth_secret,
 )
+from checklist_store import ChecklistStore
 from db import ReportStore
 from rag import retrieve_curriculum_context
 from schemas import (
@@ -19,6 +20,8 @@ from schemas import (
     CoachProfile,
     CoachProfileUpdate,
     CoachRegisterRequest,
+    ChecklistRatingRecord,
+    ChecklistRatingUpsert,
     GenerateSessionRequest,
     HealthResponse,
     SessionReportCreate,
@@ -35,6 +38,7 @@ supabase_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip() or None
 
 store = ReportStore(supabase_url=supabase_url, supabase_key=supabase_key)
 coach_store = CoachStore(supabase_url=supabase_url, supabase_key=supabase_key)
+checklist_store = ChecklistStore(supabase_url=supabase_url, supabase_key=supabase_key)
 
 app = FastAPI(
     title="CoachAI Backend API",
@@ -282,3 +286,47 @@ def delete_report(report_id: str) -> dict:
     if not deleted:
         raise HTTPException(status_code=404, detail="Report not found")
     return {"deleted": True, "id": report_id}
+
+@app.get("/api/v1/checklists", response_model=list[ChecklistRatingRecord])
+def list_checklist_ratings(group_id: str | None = None) -> list[ChecklistRatingRecord]:
+    rows, default_storage = checklist_store.list_ratings(group_id=group_id)
+    return [
+        ChecklistRatingRecord(
+            id=row["id"],
+            group_id=row["group_id"],
+            skill_index=row["skill_index"],
+            skill_text=row["skill_text"],
+            rating=row["rating"],
+            storage=row.get("storage") or default_storage,
+            coach_id=row.get("coach_id"),
+            coach_name=row.get("coach_name"),
+            updated_at=str(row.get("updated_at", "")),
+        )
+        for row in rows
+    ]
+
+
+@app.put("/api/v1/checklists", response_model=ChecklistRatingRecord)
+def save_checklist_rating(
+    payload: ChecklistRatingUpsert,
+    coach: dict | None = Depends(get_optional_coach),
+) -> ChecklistRatingRecord:
+    record, mode = checklist_store.upsert_rating(
+        group_id=payload.group_id,
+        skill_index=payload.skill_index,
+        skill_text=payload.skill_text,
+        rating=payload.rating,
+        coach_id=coach["id"] if coach else None,
+        coach_name=coach["full_name"] if coach else None,
+    )
+    return ChecklistRatingRecord(
+        id=record["id"],
+        group_id=record["group_id"],
+        skill_index=record["skill_index"],
+        skill_text=record["skill_text"],
+        rating=record["rating"],
+        storage=mode,
+        coach_id=record.get("coach_id"),
+        coach_name=record.get("coach_name"),
+        updated_at=str(record.get("updated_at", "")),
+    )

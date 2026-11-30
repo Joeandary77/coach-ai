@@ -1,6 +1,6 @@
-"use client";
+﻿"use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   BookOpenCheck,
@@ -12,6 +12,7 @@ import {
   Trophy,
   Droplets,
   Info,
+  Loader2,
   MessageSquareQuote,
   Package,
   Play,
@@ -36,6 +37,28 @@ import type {
 
 type GroupFilter = BasketballAgeGroup | "ALL";
 type ActiveTab = "sessions" | "checklists";
+type SkillRating = "yes" | "almost" | "not_yet";
+
+interface ChecklistApiRecord {
+  id: string;
+  group_id: string;
+  skill_index: number;
+  skill_text: string;
+  rating: SkillRating;
+  storage: "supabase" | "file";
+  coach_name?: string | null;
+}
+
+const BACKEND_URL_STORAGE_KEY = "coachai_backend_url_v1";
+const AUTH_TOKEN_STORAGE_KEY = "coachai_auth_token_v1";
+const LOCAL_CHECKLIST_CACHE_KEY = "coachai_skill_checklists_v1";
+
+function getBackendBaseUrl(): string {
+  if (typeof window === "undefined") return "";
+  const saved = localStorage.getItem(BACKEND_URL_STORAGE_KEY)?.trim();
+  if (!saved || saved === "http://127.0.0.1:8000") return "";
+  return saved.replace(/\/+$/, "");
+}
 
 export function BasketballProgramView() {
   const [selectedGroup, setSelectedGroup] = useState<GroupFilter>("ALL");
@@ -48,6 +71,104 @@ export function BasketballProgramView() {
   const [selectedChecklistId, setSelectedChecklistId] = useState<
     "U8" | "U10" | "U12" | "U14-16"
   >("U12");
+
+  const [ratingsMap, setRatingsMap] = useState<Record<string, SkillRating>>({});
+  const [savingKey, setSavingKey] = useState<string | null>(null);
+  const [storageBadge, setStorageBadge] = useState<
+    "supabase" | "file" | "local" | null
+  >(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    if (typeof window !== "undefined") {
+      try {
+        const cached = localStorage.getItem(LOCAL_CHECKLIST_CACHE_KEY);
+        if (cached) {
+          setRatingsMap(JSON.parse(cached));
+        }
+      } catch {
+        // Ignore malformed local cache
+      }
+    }
+
+    async function loadChecklistRatings() {
+      try {
+        const res = await fetch(`${getBackendBaseUrl()}/api/v1/checklists`);
+        if (!res.ok) return;
+        const rows = (await res.json()) as ChecklistApiRecord[];
+        if (cancelled) return;
+
+        const nextMap: Record<string, SkillRating> = {};
+        for (const row of rows) {
+          nextMap[`${row.group_id}::${row.skill_index}`] = row.rating;
+        }
+        setRatingsMap((prev) => ({ ...prev, ...nextMap }));
+        if (rows[0]?.storage) {
+          setStorageBadge(rows[0].storage);
+        }
+      } catch {
+        if (!cancelled) {
+          setStorageBadge("local");
+        }
+      }
+    }
+
+    void loadChecklistRatings();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function handleSelectRating(
+    skillIndex: number,
+    skillText: string,
+    rating: SkillRating
+  ) {
+    const key = `${selectedChecklistId}::${skillIndex}`;
+    const updatedMap = { ...ratingsMap, [key]: rating };
+    setRatingsMap(updatedMap);
+    setSavingKey(key);
+
+    if (typeof window !== "undefined") {
+      localStorage.setItem(
+        LOCAL_CHECKLIST_CACHE_KEY,
+        JSON.stringify(updatedMap)
+      );
+    }
+
+    try {
+      const token =
+        typeof window !== "undefined"
+          ? localStorage.getItem(AUTH_TOKEN_STORAGE_KEY)
+          : null;
+
+      const res = await fetch(`${getBackendBaseUrl()}/api/v1/checklists`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          group_id: selectedChecklistId,
+          skill_index: skillIndex,
+          skill_text: skillText,
+          rating,
+        }),
+      });
+
+      if (res.ok) {
+        const saved = (await res.json()) as ChecklistApiRecord;
+        setStorageBadge(saved.storage);
+      } else {
+        setStorageBadge("local");
+      }
+    } catch {
+      setStorageBadge("local");
+    } finally {
+      setSavingKey(null);
+    }
+  }
 
   const currentWeekOverview = useMemo(
     () =>
@@ -71,6 +192,25 @@ export function BasketballProgramView() {
       endOfMonthChecklists[0],
     [selectedChecklistId]
   );
+
+  const checklistSummary = useMemo(() => {
+    let yes = 0;
+    let almost = 0;
+    let notYet = 0;
+    activeChecklist.skills.forEach((_, idx) => {
+      const val = ratingsMap[`${selectedChecklistId}::${idx}`];
+      if (val === "yes") yes += 1;
+      else if (val === "almost") almost += 1;
+      else if (val === "not_yet") notYet += 1;
+    });
+    return {
+      yes,
+      almost,
+      notYet,
+      evaluated: yes + almost + notYet,
+      total: activeChecklist.skills.length,
+    };
+  }, [activeChecklist, ratingsMap, selectedChecklistId]);
 
   const toggleSession = (sessionId: string) => {
     setExpandedSessionId((prev) => (prev === sessionId ? "" : sessionId));
@@ -479,18 +619,26 @@ export function BasketballProgramView() {
         /* End-of-Month 1 Player Checklists Tab */
         <section className="space-y-5">
           <div className="rounded-2xl border bg-card p-5 shadow-xs">
-            <div className="flex items-start gap-3">
-              <Users className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
-              <div>
-                <h2 className="text-lg font-bold">
-                  End of Month 1: Skill Checklists (Week 4 Evaluation)
-                </h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Used during the Week 4 skills check (Saturday Nov 28) to
-                  evaluate group readiness (Yes / Almost / Not yet) before
-                  building Month 2.
-                </p>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <Users className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+                <div>
+                  <h2 className="text-lg font-bold">
+                    End of Month 1: Skill Checklists (Week 4 Evaluation)
+                  </h2>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Tap Yes, Almost, or Not yet to record group readiness
+                    directly to your academy database.
+                  </p>
+                </div>
               </div>
+
+              {storageBadge && (
+                <span className="rounded-full border bg-muted px-3 py-1 text-xs font-semibold text-muted-foreground">
+                  Synced:{" "}
+                  <strong className="text-foreground">{storageBadge}</strong>
+                </span>
+              )}
             </div>
 
             <div className="mt-4 flex flex-wrap gap-2">
@@ -512,36 +660,98 @@ export function BasketballProgramView() {
           </div>
 
           <div className="rounded-2xl border bg-card p-5 shadow-xs">
-            <h3 className="text-base font-bold sm:text-lg">
-              {activeChecklist.title}
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-base font-bold sm:text-lg">
+                {activeChecklist.title}
+              </h3>
+
+              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+                <span className="rounded-lg bg-muted px-2.5 py-1 text-muted-foreground">
+                  {checklistSummary.evaluated}/{checklistSummary.total} rated
+                </span>
+                <span className="rounded-lg bg-emerald-500/15 px-2.5 py-1 text-emerald-700 dark:text-emerald-300">
+                  Yes: {checklistSummary.yes}
+                </span>
+                <span className="rounded-lg bg-amber-500/15 px-2.5 py-1 text-amber-700 dark:text-amber-300">
+                  Almost: {checklistSummary.almost}
+                </span>
+                <span className="rounded-lg bg-slate-500/15 px-2.5 py-1 text-slate-700 dark:text-slate-300">
+                  Not yet: {checklistSummary.notYet}
+                </span>
+              </div>
+            </div>
 
             <div className="mt-4 divide-y">
-              {activeChecklist.skills.map((skill, index) => (
-                <div
-                  key={skill}
-                  className="flex flex-col justify-between gap-2 py-3 sm:flex-row sm:items-center"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
-                      {index + 1}
-                    </span>
-                    <span className="text-sm font-medium">{skill}</span>
-                  </div>
+              {activeChecklist.skills.map((skill, index) => {
+                const key = `${selectedChecklistId}::${index}`;
+                const currentRating = ratingsMap[key];
+                const isSaving = savingKey === key;
 
-                  <div className="flex items-center gap-2 pl-9 sm:pl-0">
-                    <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
-                      Yes
-                    </span>
-                    <span className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-700 dark:text-amber-300">
-                      Almost
-                    </span>
-                    <span className="rounded-md border border-slate-500/30 bg-slate-500/10 px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-slate-300">
-                      Not yet
-                    </span>
+                return (
+                  <div
+                    key={skill}
+                    className="flex flex-col justify-between gap-2.5 py-3.5 sm:flex-row sm:items-center"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
+                        {index + 1}
+                      </span>
+                      <span className="text-sm font-medium">{skill}</span>
+                    </div>
+
+                    <div className="flex items-center gap-2 pl-9 sm:pl-0">
+                      {isSaving && (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
+                      )}
+
+                      <button
+                        type="button"
+                        aria-pressed={currentRating === "yes"}
+                        onClick={() =>
+                          void handleSelectRating(index, skill, "yes")
+                        }
+                        className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                          currentRating === "yes"
+                            ? "border-emerald-600 bg-emerald-600 text-white shadow-xs"
+                            : "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+                        }`}
+                      >
+                        Yes
+                      </button>
+
+                      <button
+                        type="button"
+                        aria-pressed={currentRating === "almost"}
+                        onClick={() =>
+                          void handleSelectRating(index, skill, "almost")
+                        }
+                        className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                          currentRating === "almost"
+                            ? "border-amber-500 bg-amber-500 text-white shadow-xs"
+                            : "border-amber-500/30 bg-amber-500/10 text-amber-700 hover:bg-amber-500/20 dark:text-amber-300"
+                        }`}
+                      >
+                        Almost
+                      </button>
+
+                      <button
+                        type="button"
+                        aria-pressed={currentRating === "not_yet"}
+                        onClick={() =>
+                          void handleSelectRating(index, skill, "not_yet")
+                        }
+                        className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                          currentRating === "not_yet"
+                            ? "border-slate-700 bg-slate-700 text-white shadow-xs dark:border-slate-500 dark:bg-slate-600"
+                            : "border-slate-500/30 bg-slate-500/10 text-slate-600 hover:bg-slate-500/20 dark:text-slate-300"
+                        }`}
+                      >
+                        Not yet
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 

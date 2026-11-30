@@ -78,3 +78,17 @@ class SessionReportRecord(SessionReportCreate):
     storage: Literal["supabase", "file", "memory"]
     coach_id: str | None = None
     coach_name: str | None = None
+
+class ChecklistRatingUpsert(BaseModel):
+    group_id: str = Field(..., min_length=2, max_length=20)
+    skill_index: int = Field(..., ge=0, le=50)
+    skill_text: str = Field(..., min_length=1, max_length=500)
+    rating: Literal["yes", "almost", "not_yet"]
+
+
+class ChecklistRatingRecord(ChecklistRatingUpsert):
+    id: str
+    storage: Literal["supabase", "file"] = "file"
+    coach_id: str | None = None
+    coach_name: str | None = None
+    updated_at: str
