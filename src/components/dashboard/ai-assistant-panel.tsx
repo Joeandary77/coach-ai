@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
@@ -20,6 +20,7 @@ import { suggestedPrompts } from "@/data/dashboard";
 import { cn } from "@/lib/utils";
 
 const BACKEND_URL_STORAGE_KEY = "coachai_backend_url_v1";
+const DEFAULT_GROUP_STORAGE_KEY = "coachai_default_group_v1";
 const DEFAULT_BACKEND_URL = "";
 
 interface ChatMessage {
@@ -38,7 +39,7 @@ const initialMessages: ChatMessage[] = [
     id: "welcome",
     role: "assistant",
     content:
-      "Welcome, Coach! I'm your AI coaching assistant. Ask me about Month 1 basketball drills, 60-minute court sessions, 30-minute post-practice fitness conditioning, or age-group adaptations.",
+      "Welcome, Coach! Ask me about Month 1 basketball drills, 60-minute court sessions, 30-minute post-practice fitness conditioning, or age-group adaptations.",
   },
 ];
 
@@ -104,13 +105,18 @@ export function AIAssistantPanel({
     setInput("");
     setIsSending(true);
 
+    const activeAgeGroup =
+      (typeof window !== "undefined" &&
+        localStorage.getItem(DEFAULT_GROUP_STORAGE_KEY)) ||
+      "U12 (A)";
+
     try {
       const response = await fetch(`${getBackendBaseUrl()}/api/v1/coach/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: content,
-          age_group: "U12 (A)",
+          age_group: activeAgeGroup,
           week: 1,
         }),
       });
@@ -145,8 +151,8 @@ export function AIAssistantPanel({
           id: crypto.randomUUID(),
           role: "assistant",
           content:
-            "FastAPI backend isn't running right now. Start Uvicorn on port 8000 (`uvicorn main:app --reload --host 127.0.0.1 --port 8000`) for live backend responses.",
-          meta: "Offline fallback",
+            "CoachAI cloud assistant is waking up or temporarily unreachable. Wait a few seconds and send your question again.",
+          meta: "Reconnecting",
         },
       ]);
     } finally {
@@ -201,10 +207,10 @@ export function AIAssistantPanel({
 
             <span className="text-xs text-muted-foreground">
               {backendConnected === true
-                ? "FastAPI connected"
+                ? "CoachAI cloud connected"
                 : backendConnected === false
-                ? "Backend offline (local fallback)"
-                : "Checking backend..."}
+                ? "Waking cloud assistant..."
+                : "Checking connection..."}
             </span>
           </div>
         </div>
@@ -335,8 +341,7 @@ export function AIAssistantPanel({
         </form>
 
         <p className="mt-2 text-center text-[10px] leading-relaxed text-muted-foreground">
-          Avoid sharing personal player information. Backend endpoint
-          configurable in Settings.
+          Avoid sharing personal player information.
         </p>
       </div>
     </motion.section>

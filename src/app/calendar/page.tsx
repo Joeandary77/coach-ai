@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
@@ -210,7 +210,7 @@ export default function TrainingCalendarPage() {
                           </Link>
 
                           <Link
-                            href="/live-session"
+                            href={`/live-session?session=${encodeURIComponent(session.id)}`}
                             className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground hover:bg-orange-400"
                           >
                             <Play className="h-3 w-3" />

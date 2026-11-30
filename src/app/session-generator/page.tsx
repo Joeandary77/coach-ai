@@ -1,6 +1,6 @@
-"use client";
+﻿"use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Clock,
@@ -22,6 +22,8 @@ import type {
   BasketballAgeGroup,
   BasketballFocus,
 } from "@/types/training";
+
+const DEFAULT_GROUP_STORAGE_KEY = "coachai_default_group_v1";
 
 const AGE_GROUPS: BasketballAgeGroup[] = [
   "U8",
@@ -53,6 +55,16 @@ export default function SessionGeneratorPage() {
     BasketballFocus | "ALL"
   >("ALL");
   const [seedOffset, setSeedOffset] = useState<number>(0);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const savedGroup = localStorage.getItem(
+      DEFAULT_GROUP_STORAGE_KEY
+    ) as BasketballAgeGroup | null;
+    if (savedGroup && AGE_GROUPS.includes(savedGroup)) {
+      setAgeGroup(savedGroup);
+    }
+  }, []);
 
   const generatedSession = useMemo(
     () =>

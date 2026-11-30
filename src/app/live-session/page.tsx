@@ -65,9 +65,7 @@ export default function LiveSessionPage() {
       "u10-week-1"
     );
 
-    const bballPresets = allBasketballSessions
-      .slice(0, 12)
-      .map(basketballSessionToPlayable);
+    const bballPresets = allBasketballSessions.map(basketballSessionToPlayable);
 
     const fitnessPresets = fitnessSessions
       .slice(0, 8)
@@ -102,6 +100,11 @@ export default function LiveSessionPage() {
       } catch {
         // Ignore malformed storage entry
       }
+    }
+    const requestedId = new URLSearchParams(window.location.search).get("session");
+    if (requestedId && presetSessions.some((s) => s.id === requestedId)) {
+      setSelectedId(requestedId);
+      return;
     }
     if (presetSessions.length > 0) {
       setSelectedId(presetSessions[0].id);
@@ -496,3 +499,4 @@ export default function LiveSessionPage() {
     </div>
   );
 }
+
