@@ -57,6 +57,16 @@ function getBackendBaseUrl(): string {
   return saved.replace(/\/+$/, "");
 }
 
+function detectAgeGroupFromPrompt(text: string): string | null {
+  if (/\bu14\s*[-–]?\s*16\b/i.test(text)) return "U14-16";
+  if (/\bu12\s*\(\s*a\s*\)/i.test(text)) return "U12 (A)";
+  if (/\bu12\s*\(\s*b\s*\)/i.test(text)) return "U12 (B)";
+  if (/\bu12\b/i.test(text)) return "U12 (A)";
+  if (/\bu10\b/i.test(text)) return "U10";
+  if (/\bu8\b/i.test(text)) return "U8";
+  return null;
+}
+
 function formatAssistantLines(content: string): string[] {
   return content
     .split(/\n+/)
@@ -130,6 +140,12 @@ export function AIAssistantPanel({
     const content = value.trim();
     if (!content || isSending) return;
 
+    const detectedGroup = detectAgeGroupFromPrompt(content);
+    const effectiveGroup = detectedGroup ?? selectedGroup;
+    if (detectedGroup && detectedGroup !== selectedGroup) {
+      setSelectedGroup(detectedGroup);
+    }
+
     const userMessage: ChatMessage = {
       id: crypto.randomUUID(),
       role: "user",
@@ -146,7 +162,7 @@ export function AIAssistantPanel({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: content,
-          age_group: selectedGroup,
+          age_group: effectiveGroup,
           week: selectedWeek,
         }),
       });
@@ -169,7 +185,7 @@ export function AIAssistantPanel({
           role: "assistant",
           content: data.reply,
           meta: data.grounded_topics?.length
-            ? `${selectedGroup} · Week ${selectedWeek} · ${data.grounded_topics.join(" · ")}`
+            ? `${effectiveGroup} · Week ${selectedWeek} · ${data.grounded_topics.join(" · ")}`
             : data.model_mode,
         },
       ]);
@@ -212,7 +228,6 @@ export function AIAssistantPanel({
           : "h-160"
       )}
     >
-      {/* Assistant header */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
@@ -297,7 +312,6 @@ export function AIAssistantPanel({
         </div>
       </div>
 
-      {/* Chat messages */}
       <div
         ref={messagesContainerRef}
         role="log"
@@ -410,7 +424,6 @@ export function AIAssistantPanel({
         )}
       </div>
 
-      {/* Message input */}
       <div className="border-t bg-card px-5 py-3.5">
         <form onSubmit={handleSubmit} className="flex items-center gap-2.5">
           <input

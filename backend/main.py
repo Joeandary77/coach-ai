@@ -1,4 +1,6 @@
-﻿import os
+﻿import json
+import os
+from urllib import error, request
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
@@ -11,7 +13,7 @@ from auth import (
 )
 from checklist_store import ChecklistStore
 from db import ReportStore
-from rag import retrieve_curriculum_context
+from rag import retrieve_curriculum_context, resolve_query_context
 from schemas import (
     AuthResponse,
     CoachChatRequest,
@@ -20,8 +22,6 @@ from schemas import (
     CoachProfile,
     CoachProfileUpdate,
     CoachRegisterRequest,
-    ChecklistRatingRecord,
-    ChecklistRatingUpsert,
     GenerateSessionRequest,
     HealthResponse,
     SessionReportCreate,
@@ -42,7 +42,7 @@ checklist_store = ChecklistStore(supabase_url=supabase_url, supabase_key=supabas
 
 app = FastAPI(
     title="CoachAI Backend API",
-    version="0.3.0",
+    version="0.4.0",
     description="Basketball & Fitness academy coaching backend (FastAPI + Supabase).",
 )
 
@@ -53,6 +53,84 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+def _call_free_llm(prompt: str, system_prompt: str) -> tuple[str | None, str | None]:
+    openrouter_key = os.getenv("OPENROUTER_API_KEY", "").strip()
+    if openrouter_key:
+        model = os.getenv("OPENROUTER_FREE_MODEL", "openrouter/free").strip() or "openrouter/free"
+        payload = json.dumps(
+            {
+                "model": model,
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": prompt},
+                ],
+                "temperature": 0.4,
+            }
+        ).encode("utf-8")
+        req = request.Request(
+            "https://openrouter.ai/api/v1/chat/completions",
+            data=payload,
+            headers={
+                "Authorization": f"Bearer {openrouter_key}",
+                "Content-Type": "application/json",
+                "HTTP-Referer": "https://coach-ai-eight-alpha.vercel.app",
+                "X-Title": "CoachAI",
+            },
+            method="POST",
+        )
+        try:
+            with request.urlopen(req, timeout=12) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+                text = (
+                    body.get("choices", [{}])[0]
+                    .get("message", {})
+                    .get("content", "")
+                    .strip()
+                )
+                if text:
+                    return text, f"openrouter-free:{model}"
+        except (error.URLError, TimeoutError, ValueError, KeyError, IndexError):
+            pass
+
+    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if gemini_key:
+        model = os.getenv("GEMINI_FREE_MODEL", "gemini-3.8-flash").strip() or "gemini-3.8-flash"
+        endpoint = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+            f"?key={gemini_key}"
+        )
+        payload = json.dumps(
+            {
+                "system_instruction": {"parts": [{"text": system_prompt}]},
+                "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+                "generationConfig": {"temperature": 0.4},
+            }
+        ).encode("utf-8")
+        req = request.Request(
+            endpoint,
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with request.urlopen(req, timeout=12) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+                parts = (
+                    body.get("candidates", [{}])[0]
+                    .get("content", {})
+                    .get("parts", [])
+                )
+                text = "\n".join(
+                    p.get("text", "").strip() for p in parts if p.get("text")
+                ).strip()
+                if text:
+                    return text, f"gemini-free:{model}"
+        except (error.URLError, TimeoutError, ValueError, KeyError, IndexError):
+            pass
+
+    return None, None
 
 
 def get_optional_coach(
@@ -218,15 +296,36 @@ def generate_session(req: GenerateSessionRequest) -> dict:
 @app.post("/api/v1/coach/chat", response_model=CoachChatResponse)
 def coach_chat(req: CoachChatRequest) -> CoachChatResponse:
     text = req.message.strip()
+    resolved_group, resolved_week = resolve_query_context(text, req.age_group, req.week)
     topics, context_lines = retrieve_curriculum_context(
         query=text,
-        age_group=req.age_group,
-        week=req.week,
+        age_group=resolved_group,
+        week=resolved_week,
     )
-    reply = (
-        f"Question: \"{text}\"\n\n"
+
+    system_prompt = (
+        "You are CoachAI, a practical basketball and youth fitness coaching assistant for a basketball academy. "
+        "Keep answers concise, well-structured, and ready for a coach on court. "
+        "Honor academy rules: 60m basketball court sessions, 30m post-practice fitness sessions, 90m combined Saturday blocks, "
+        "and NEVER suggest basketballs or skipping ropes for fitness conditioning."
+    )
+    llm_prompt = (
+        f"Age Group: {resolved_group} | Week: {resolved_week}\n"
+        f"Coach Question: {text}\n\n"
+        "Curriculum Context:\n"
         + "\n".join(f"- {line}" for line in context_lines)
+        + "\n\nRespond with short, scannable lines (no 'Question:' echo)."
     )
+
+    llm_reply, llm_mode = _call_free_llm(llm_prompt, system_prompt)
+    if llm_reply:
+        return CoachChatResponse(
+            reply=llm_reply,
+            grounded_topics=topics,
+            model_mode=llm_mode or "free-llm",
+        )
+
+    reply = "\n".join(context_lines)
     return CoachChatResponse(
         reply=reply,
         grounded_topics=topics,
@@ -286,6 +385,7 @@ def delete_report(report_id: str) -> dict:
     if not deleted:
         raise HTTPException(status_code=404, detail="Report not found")
     return {"deleted": True, "id": report_id}
+
 
 @app.get("/api/v1/checklists", response_model=list[ChecklistRatingRecord])
 def list_checklist_ratings(group_id: str | None = None) -> list[ChecklistRatingRecord]:

@@ -1,4 +1,14 @@
 ﻿from dataclasses import dataclass
+import re
+
+AGE_GROUP_PATTERNS: tuple[tuple[str, str], ...] = (
+    (r"\bu14\s*[-–]?\s*16\b", "U14-16"),
+    (r"\bu12\s*\(\s*a\s*\)", "U12 (A)"),
+    (r"\bu12\s*\(\s*b\s*\)", "U12 (B)"),
+    (r"\bu12\b", "U12 (A)"),
+    (r"\bu10\b", "U10"),
+    (r"\bu8\b", "U8"),
+)
 
 
 @dataclass(frozen=True)
@@ -12,22 +22,33 @@ class CurriculumChunk:
 CURRICULUM_CHUNKS: tuple[CurriculumChunk, ...] = (
     CurriculumChunk(
         topic="Basketball Session Structure (60m)",
-        tags=("basketball", "60", "session", "structure", "warm-up", "skill", "game", "cool-down", "practice", "drill"),
+        tags=("basketball", "60", "session", "structure", "warm-up", "skill", "game", "cool-down", "practice", "drill", "ball", "handling", "passing", "u8", "u10", "u12", "u14"),
         content=(
-            "60-minute court session across 5 blocks: Warm-up, Skill 1, Skill 2, "
-            "Small-Sided Game, and Cool-down & Talk, with 30s water breaks between parts."
+            "60-minute court session across 5 blocks: Warm-up (8m), Skill 1 (15m), "
+            "Skill 2 (15m), Small-Sided Game (17m), and Cool-down & Talk (5m), "
+            "with 30s water breaks between parts."
         ),
-        coaching_cue="Keep transitions crisp and give 1-2 concrete technical cues per block rather than long speeches.",
+        coaching_cue="Give 1-2 crisp technical cues per block (eyes up, two-hand/target pass, low dribble) and keep transitions fast.",
+    ),
+    CurriculumChunk(
+        topic="Ball Handling & Passing Progression",
+        tags=("ball", "handling", "dribble", "dribbling", "pass", "passing", "pivot", "triple", "threat", "u8", "u10", "u12", "4-out"),
+        content=(
+            "Pair low-control dribbling (weak hand, change of pace/direction, eyes up) "
+            "with crisp chest, bounce, and pass-and-cut (give-and-go) reps that move "
+            "into 2v2 or 3v3 spacing/decision games."
+        ),
+        coaching_cue="Require a clear pass target (hands up) and a cut or shot read right after releasing the ball.",
     ),
     CurriculumChunk(
         topic="Saturday Fitness Conditioning (30m)",
-        tags=("fitness", "30", "saturday", "conditioning", "post-practice", "agility", "strength", "balance", "mobility", "tired"),
+        tags=("fitness", "30", "saturday", "conditioning", "post-practice", "agility", "strength", "balance", "mobility", "tired", "fatigue"),
         content=(
             "30-minute post-practice fitness across 6 blocks: Hydration & Recovery (3m), "
             "Speed & Agility (6m), Bodyweight Strength (6m), Coordination & Balance (6m), "
             "Movement Game (4m), and Mobility & Cooldown (5m)."
         ),
-        coaching_cue="If players are fatigued, trim intensity and impact first while keeping form and breathing control.",
+        coaching_cue="If players are fatigued, cut speed/impact load first and prioritize clean mechanics and recovery breathing.",
     ),
     CurriculumChunk(
         topic="Combined Saturday Session (90m)",
@@ -36,28 +57,41 @@ CURRICULUM_CHUNKS: tuple[CurriculumChunk, ...] = (
             "90-minute combined Saturday block pairing a 60-minute basketball session "
             "with a 30-minute post-practice fitness conditioning block."
         ),
-        coaching_cue="Schedule an explicit hydration and reset transition between the court and conditioning halves.",
+        coaching_cue="Use a short hydration reset between the court block and fitness block so legs stay springy and safe.",
     ),
     CurriculumChunk(
         topic="Fitness Safety & Equipment Exclusions",
-        tags=("safety", "equipment", "basketballs", "skipping", "ropes", "excluded", "u8", "u10", "u12", "u14", "readiness", "water"),
+        tags=("safety", "equipment", "basketballs", "skipping", "ropes", "excluded", "readiness", "water"),
         content=(
             "Fitness sessions strictly exclude basketballs and skipping ropes. "
-            "Scale movement complexity and load across U8, U10, U12 (B), U12 (A), and U14-16 "
-            "and allow water or rest breaks anytime."
+            "Adapt intensity and range of motion to player readiness across U8, U10, U12 (B), U12 (A), and U14-16 "
+            "and allow water or rest whenever needed."
         ),
-        coaching_cue="Swap jump-rope or basketball drills for cones, floor markers, bodyweight control, or balance tasks.",
+        coaching_cue="Use cones, markers, bodyweight exercises, and balance/coordination tasks instead of basketballs or ropes.",
     ),
     CurriculumChunk(
         topic="Month 1 Weekly Progression",
-        tags=("week", "month", "curriculum", "ball handling", "footwork", "passing", "shooting", "defense", "team", "4-out", "u10"),
+        tags=("week", "month", "curriculum", "footwork", "shooting", "defense", "team", "4-out"),
         content=(
             "Month 1 spans 4 weeks (36 basketball sessions across Wed, Thu, and Sat) "
-            "progressing from individual ball control and footwork into reads, spacing, and team concepts."
+            "progressing from foundational ball control and footwork into reads, spacing, and team concepts."
         ),
-        coaching_cue="Anchor each drill to a clear game trigger—eyes up, spacing, or defensive stance—before adding speed.",
+        coaching_cue="Connect every drill to a game trigger—spacing, closeout, or cut timing—before raising game speed.",
     ),
 )
+
+
+def resolve_query_context(query: str, default_age_group: str, default_week: int) -> tuple[str, int]:
+    lowered = query.lower()
+    resolved_group = default_age_group
+    for pattern, group_label in AGE_GROUP_PATTERNS:
+        if re.search(pattern, lowered):
+            resolved_group = group_label
+            break
+
+    week_match = re.search(r"\bweek\s*([1-4])\b", lowered)
+    resolved_week = int(week_match.group(1)) if week_match else default_week
+    return resolved_group, resolved_week
 
 
 def retrieve_curriculum_context(
@@ -66,6 +100,7 @@ def retrieve_curriculum_context(
     week: int,
     max_chunks: int = 3,
 ) -> tuple[list[str], list[str]]:
+    resolved_group, resolved_week = resolve_query_context(query, age_group, week)
     tokens = {
         word.strip(".,!?:;\"'()").lower()
         for word in query.split()
@@ -86,11 +121,11 @@ def retrieve_curriculum_context(
     scored.sort(key=lambda pair: pair[0], reverse=True)
     selected = [chunk for score, chunk in scored[:max_chunks] if score > 0]
     if not selected:
-        selected = list(CURRICULUM_CHUNKS[:2])
+        selected = [CURRICULUM_CHUNKS[0], CURRICULUM_CHUNKS[1]]
 
     topics = [chunk.topic for chunk in selected]
     lines = [
-        f"[{age_group} · Week {week}] {chunk.topic}: {chunk.content} | Cue: {chunk.coaching_cue}"
+        f"[{resolved_group} · Week {resolved_week}] {chunk.topic}: {chunk.content} | Cue: {chunk.coaching_cue}"
         for chunk in selected
     ]
     return topics, lines
