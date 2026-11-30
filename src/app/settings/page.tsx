@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 
 export const BACKEND_URL_STORAGE_KEY = "coachai_backend_url_v1";
-export const DEFAULT_BACKEND_URL = "http://127.0.0.1:8000";
+export const DEFAULT_BACKEND_URL = "";
 
 export default function SettingsPage() {
   const [backendUrl, setBackendUrl] = useState(DEFAULT_BACKEND_URL);
@@ -20,18 +20,23 @@ export default function SettingsPage() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const saved = localStorage.getItem(BACKEND_URL_STORAGE_KEY);
-    if (saved) {
+    if (saved && saved !== "http://127.0.0.1:8000") {
       setBackendUrl(saved);
+    } else {
+      localStorage.removeItem(BACKEND_URL_STORAGE_KEY);
+      setBackendUrl("");
     }
   }, []);
 
   function handleUrlChange(value: string) {
     setBackendUrl(value);
     if (typeof window !== "undefined") {
-      localStorage.setItem(
-        BACKEND_URL_STORAGE_KEY,
-        value.trim() || DEFAULT_BACKEND_URL
-      );
+      const trimmed = value.trim();
+      if (trimmed) {
+        localStorage.setItem(BACKEND_URL_STORAGE_KEY, trimmed);
+      } else {
+        localStorage.removeItem(BACKEND_URL_STORAGE_KEY);
+      }
     }
   }
 
@@ -41,7 +46,11 @@ export default function SettingsPage() {
       ""
     );
     if (typeof window !== "undefined") {
-      localStorage.setItem(BACKEND_URL_STORAGE_KEY, cleanUrl);
+      if (cleanUrl) {
+        localStorage.setItem(BACKEND_URL_STORAGE_KEY, cleanUrl);
+      } else {
+        localStorage.removeItem(BACKEND_URL_STORAGE_KEY);
+      }
     }
 
     setStatusMessage("Checking FastAPI backend...");
@@ -50,12 +59,14 @@ export default function SettingsPage() {
       if (response.ok) {
         const data = (await response.json()) as {
           status?: string;
-          mongodb_connected?: boolean;
+          supabase_connected?: boolean;
         };
         setStatusMessage(
           `Connected to CoachAI FastAPI backend (status: ${
             data.status ?? "ok"
-          }, MongoDB: ${data.mongodb_connected ? "connected" : "memory fallback"}).`
+          }, Supabase: ${
+            data.supabase_connected ? "connected" : "file fallback"
+          }).`
         );
       } else {
         setStatusMessage(
@@ -64,7 +75,7 @@ export default function SettingsPage() {
       }
     } catch {
       setStatusMessage(
-        `Could not reach ${cleanUrl}. Start Uvicorn with: uvicorn main:app --reload --host 127.0.0.1 --port 8000`
+        `Could not reach ${cleanUrl || "server proxy"}. Ensure Uvicorn is running on port 8000.`
       );
     }
   }
@@ -142,11 +153,12 @@ export default function SettingsPage() {
 
         <div className="space-y-1.5">
           <label className="text-xs font-semibold text-muted-foreground">
-            Backend API Base URL
+            Backend API Base URL (leave empty to use built-in server proxy)
           </label>
           <div className="flex flex-col gap-2 sm:flex-row">
             <input
               type="text"
+              placeholder="Using server-side BACKEND_URL proxy"
               value={backendUrl}
               onChange={(e) => handleUrlChange(e.target.value)}
               className="h-10 flex-1 rounded-xl border bg-background px-3 text-sm outline-none focus:border-primary"

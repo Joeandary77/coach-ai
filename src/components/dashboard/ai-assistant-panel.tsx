@@ -20,7 +20,7 @@ import { suggestedPrompts } from "@/data/dashboard";
 import { cn } from "@/lib/utils";
 
 const BACKEND_URL_STORAGE_KEY = "coachai_backend_url_v1";
-const DEFAULT_BACKEND_URL = "http://127.0.0.1:8000";
+const DEFAULT_BACKEND_URL = "";
 
 interface ChatMessage {
   id: string;
@@ -44,10 +44,11 @@ const initialMessages: ChatMessage[] = [
 
 function getBackendBaseUrl(): string {
   if (typeof window === "undefined") return DEFAULT_BACKEND_URL;
-  return (
-    localStorage.getItem(BACKEND_URL_STORAGE_KEY)?.trim() ||
-    DEFAULT_BACKEND_URL
-  ).replace(/\/+$/, "");
+  const saved = localStorage.getItem(BACKEND_URL_STORAGE_KEY)?.trim();
+  if (!saved || saved === "http://127.0.0.1:8000") {
+    return DEFAULT_BACKEND_URL;
+  }
+  return saved.replace(/\/+$/, "");
 }
 
 export function AIAssistantPanel({
