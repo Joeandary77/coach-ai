@@ -107,10 +107,11 @@ export const mobileNavigationItems = navigationItems.filter((item) =>
 );
 
 export const mobileMoreItems = navigationItems.filter((item) =>
-  ![
-    "/",
-    "/basketball-program",
-    "/live-session",
-    "/reports",
+  [
+    "/exercise-library",
+    "/session-generator",
+    "/calendar",
+    "/ai-coach",
+    "/settings",
   ].includes(item.href)
 );

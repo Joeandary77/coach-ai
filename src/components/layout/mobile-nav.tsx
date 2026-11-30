@@ -1,5 +1,4 @@
-
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import Link from "next/link";
@@ -45,43 +44,44 @@ export function MobileNav() {
             className="fixed inset-x-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-50 rounded-2xl border bg-card p-4 shadow-xl"
           >
             <div className="mb-3 flex items-center justify-between">
-              <h3 className="font-semibold">
-                More options
+              <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground">
+                Tools &amp; Planning
               </h3>
 
               <button
                 type="button"
                 onClick={() => setMoreOpen(false)}
                 aria-label="Close menu"
-                className="rounded-lg p-2 hover:bg-muted"
+                className="rounded-lg p-1.5 hover:bg-muted"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            {mobileMoreItems.map((item) => {
-              const Icon = item.icon;
+            <div className="grid grid-cols-2 gap-2">
+              {mobileMoreItems.map((item) => {
+                const Icon = item.icon;
+                const active = isActive(item.href);
 
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => setMoreOpen(false)}
-                  aria-current={
-                    isActive(item.href) ? "page" : undefined
-                  }
-                  className={cn(
-                    "flex items-center gap-3 rounded-xl p-3 text-sm font-medium",
-                    isActive(item.href)
-                      ? "bg-accent text-accent-foreground"
-                      : "hover:bg-muted"
-                  )}
-                >
-                  <Icon className="h-5 w-5" />
-                  {item.title}
-                </Link>
-              );
-            })}
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMoreOpen(false)}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "flex items-center gap-2.5 rounded-xl border p-3 text-xs font-semibold transition-colors",
+                      active
+                        ? "border-primary bg-primary/10 text-primary"
+                        : "bg-background/60 hover:border-primary/40 hover:bg-muted"
+                    )}
+                  >
+                    <Icon className="h-4 w-4 shrink-0 text-primary" />
+                    <span className="truncate">{item.shortTitle}</span>
+                  </Link>
+                );
+              })}
+            </div>
           </div>
         </>
       )}
