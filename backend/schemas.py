@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 class HealthResponse(BaseModel):
     status: str
     service: str
-    mongodb_connected: bool
+    supabase_connected: bool
 
 
 class GenerateSessionRequest(BaseModel):
@@ -75,6 +75,6 @@ class SessionReportCreate(BaseModel):
 
 class SessionReportRecord(SessionReportCreate):
     id: str
-    storage: Literal["mongodb", "file", "memory"]
+    storage: Literal["supabase", "file", "memory"]
     coach_id: str | None = None
     coach_name: str | None = None

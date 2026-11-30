@@ -30,16 +30,16 @@ load_dotenv()
 cors_raw = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000")
 allowed_origins = [origin.strip() for origin in cors_raw.split(",") if origin.strip()]
 
-mongodb_uri = os.getenv("MONGODB_URI", "").strip() or None
-mongodb_db = os.getenv("MONGODB_DB_NAME", "coachai").strip() or "coachai"
+supabase_url = os.getenv("SUPABASE_URL", "").strip() or None
+supabase_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip() or None
 
-store = ReportStore(mongodb_uri=mongodb_uri, db_name=mongodb_db)
-coach_store = CoachStore(mongodb_uri=mongodb_uri, db_name=mongodb_db)
+store = ReportStore(supabase_url=supabase_url, supabase_key=supabase_key)
+coach_store = CoachStore(supabase_url=supabase_url, supabase_key=supabase_key)
 
 app = FastAPI(
     title="CoachAI Backend API",
-    version="0.2.0",
-    description="Basketball & Fitness academy coaching backend (FastAPI + MongoDB).",
+    version="0.3.0",
+    description="Basketball & Fitness academy coaching backend (FastAPI + Supabase).",
 )
 
 app.add_middleware(
@@ -76,7 +76,7 @@ def health_check() -> HealthResponse:
     return HealthResponse(
         status="ok",
         service="coachai-backend",
-        mongodb_connected=store.is_mongodb_connected,
+        supabase_connected=store.is_supabase_connected,
     )
 
 
@@ -122,6 +122,14 @@ def update_current_coach(
     if updated is None:
         raise HTTPException(status_code=404, detail="Coach profile not found")
     return CoachProfile(**updated)
+
+
+@app.delete("/api/v1/auth/me")
+def delete_current_coach(coach: dict = Depends(require_coach)) -> dict:
+    deleted = coach_store.delete_coach(coach["id"])
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Coach profile not found")
+    return {"deleted": True, "id": coach["id"]}
 
 
 @app.get("/api/v1/curriculum/summary")
@@ -225,7 +233,7 @@ def coach_chat(req: CoachChatRequest) -> CoachChatResponse:
 @app.get("/api/v1/reports", response_model=list[SessionReportRecord])
 def list_reports() -> list[SessionReportRecord]:
     items = store.list_reports()
-    default_storage = "mongodb" if store.is_mongodb_connected else "file"
+    default_storage = "supabase" if store.is_supabase_connected else "file"
     return [
         SessionReportRecord(
             id=item["id"],
@@ -274,11 +282,3 @@ def delete_report(report_id: str) -> dict:
     if not deleted:
         raise HTTPException(status_code=404, detail="Report not found")
     return {"deleted": True, "id": report_id}
-
-
-@app.delete("/api/v1/auth/me")
-def delete_current_coach(coach: dict = Depends(require_coach)) -> dict:
-    deleted = coach_store.delete_coach(coach["id"])
-    if not deleted:
-        raise HTTPException(status_code=404, detail="Coach profile not found")
-    return {"deleted": True, "id": coach["id"]}

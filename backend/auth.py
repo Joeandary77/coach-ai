@@ -7,8 +7,7 @@ import os
 from pathlib import Path
 import secrets
 from typing import Any
-from pymongo import MongoClient
-from pymongo.errors import PyMongoError
+from supabase import Client, create_client
 
 
 def hash_password(password: str) -> str:
@@ -69,27 +68,26 @@ def decode_access_token(token: str, secret_key: str) -> dict[str, Any] | None:
 
 
 class CoachStore:
-    """Stores coach profiles in MongoDB with a local JSON fallback."""
+    """Stores coach profiles in Supabase PostgreSQL with a local JSON fallback."""
 
     def __init__(
         self,
-        mongodb_uri: str | None,
-        db_name: str = "coachai",
+        supabase_url: str | None,
+        supabase_key: str | None,
         fallback_file: Path | None = None,
     ) -> None:
         self._fallback_file = fallback_file or (
             Path(__file__).resolve().parent / "coaches_store.json"
         )
-        self._collection = None
+        self._client: Client | None = None
 
-        if mongodb_uri:
+        if supabase_url and supabase_key:
             try:
-                client = MongoClient(mongodb_uri, serverSelectionTimeoutMS=2000)
-                client.admin.command("ping")
-                self._collection = client[db_name]["coaches"]
-                self._collection.create_index("email", unique=True)
-            except PyMongoError:
-                self._collection = None
+                client = create_client(supabase_url, supabase_key)
+                client.table("coaches").select("id").limit(1).execute()
+                self._client = client
+            except Exception:
+                self._client = None
 
         if not self._fallback_file.exists():
             self._write_file([])
@@ -111,20 +109,26 @@ class CoachStore:
             "full_name": doc["full_name"],
             "email": doc["email"],
             "role": doc.get("role", "Assistant Coach"),
-            "assigned_age_groups": doc.get("assigned_age_groups", []),
+            "assigned_age_groups": doc.get("assigned_age_groups") or [],
             "specialty": doc.get("specialty", "Basketball Fundamentals"),
             "created_at": doc["created_at"],
         }
 
     def get_by_email(self, email: str) -> dict[str, Any] | None:
         normalized = email.strip().lower()
-        if self._collection is not None:
+        if self._client is not None:
             try:
-                doc = self._collection.find_one({"email": normalized}, {"_id": 0})
-                if doc:
-                    return doc
-            except PyMongoError:
-                self._collection = None
+                res = (
+                    self._client.table("coaches")
+                    .select("*")
+                    .eq("email", normalized)
+                    .limit(1)
+                    .execute()
+                )
+                if res.data:
+                    return res.data[0]
+            except Exception:
+                self._client = None
 
         for item in self._read_file():
             if item.get("email", "").strip().lower() == normalized:
@@ -132,13 +136,19 @@ class CoachStore:
         return None
 
     def get_by_id(self, coach_id: str) -> dict[str, Any] | None:
-        if self._collection is not None:
+        if self._client is not None:
             try:
-                doc = self._collection.find_one({"id": coach_id}, {"_id": 0})
-                if doc:
-                    return self._public_coach(doc)
-            except PyMongoError:
-                self._collection = None
+                res = (
+                    self._client.table("coaches")
+                    .select("*")
+                    .eq("id", coach_id)
+                    .limit(1)
+                    .execute()
+                )
+                if res.data:
+                    return self._public_coach(res.data[0])
+            except Exception:
+                self._client = None
 
         for item in self._read_file():
             if item.get("id") == coach_id:
@@ -169,12 +179,12 @@ class CoachStore:
             "created_at": datetime.now(timezone.utc).isoformat(),
         }
 
-        if self._collection is not None:
+        if self._client is not None:
             try:
-                self._collection.insert_one(dict(record))
+                self._client.table("coaches").insert(dict(record)).execute()
                 return self._public_coach(record)
-            except PyMongoError:
-                self._collection = None
+            except Exception:
+                self._client = None
 
         items = self._read_file()
         items.append(record)
@@ -196,11 +206,11 @@ class CoachStore:
         if not clean:
             return self.get_by_id(coach_id)
 
-        if self._collection is not None:
+        if self._client is not None:
             try:
-                self._collection.update_one({"id": coach_id}, {"$set": clean})
-            except PyMongoError:
-                self._collection = None
+                self._client.table("coaches").update(clean).eq("id", coach_id).execute()
+            except Exception:
+                self._client = None
 
         items = self._read_file()
         for item in items:
@@ -212,12 +222,17 @@ class CoachStore:
     def delete_coach(self, coach_id: str) -> bool:
         deleted = False
 
-        if self._collection is not None:
+        if self._client is not None:
             try:
-                result = self._collection.delete_one({"id": coach_id})
-                deleted = result.deleted_count > 0
-            except PyMongoError:
-                self._collection = None
+                res = (
+                    self._client.table("coaches")
+                    .delete()
+                    .eq("id", coach_id)
+                    .execute()
+                )
+                deleted = bool(res.data)
+            except Exception:
+                self._client = None
 
         items = self._read_file()
         remaining = [item for item in items if item.get("id") != coach_id]

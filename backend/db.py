@@ -2,38 +2,37 @@
 import json
 from pathlib import Path
 from typing import Any
-from pymongo import MongoClient
-from pymongo.errors import PyMongoError
+from supabase import Client, create_client
 
 
 class ReportStore:
-    """Uses MongoDB when available and falls back to a local JSON file."""
+    """Uses Supabase PostgreSQL when available and falls back to a local JSON file."""
 
     def __init__(
         self,
-        mongodb_uri: str | None,
-        db_name: str = "coachai",
+        supabase_url: str | None,
+        supabase_key: str | None,
         fallback_file: Path | None = None,
     ) -> None:
         self._fallback_file = (
             fallback_file or (Path(__file__).resolve().parent / "reports_store.json")
         )
-        self._collection = None
+        self._client: Client | None = None
 
-        if mongodb_uri:
+        if supabase_url and supabase_key:
             try:
-                client = MongoClient(mongodb_uri, serverSelectionTimeoutMS=2000)
-                client.admin.command("ping")
-                self._collection = client[db_name]["session_reports"]
-            except PyMongoError:
-                self._collection = None
+                client = create_client(supabase_url, supabase_key)
+                client.table("reports").select("id").limit(1).execute()
+                self._client = client
+            except Exception:
+                self._client = None
 
         if not self._fallback_file.exists():
             self._write_file([])
 
     @property
-    def is_mongodb_connected(self) -> bool:
-        return self._collection is not None
+    def is_supabase_connected(self) -> bool:
+        return self._client is not None
 
     def _read_file(self) -> list[dict[str, Any]]:
         try:
@@ -46,10 +45,19 @@ class ReportStore:
         self._fallback_file.write_text(json.dumps(items, indent=2), encoding="utf-8")
 
     def list_reports(self, limit: int = 50) -> list[dict[str, Any]]:
-        if self._collection is not None:
-            docs = list(self._collection.find({}, {"_id": 0}).limit(limit))
-            if docs:
-                return docs
+        if self._client is not None:
+            try:
+                res = (
+                    self._client.table("reports")
+                    .select("*")
+                    .order("created_at", desc=True)
+                    .limit(limit)
+                    .execute()
+                )
+                return res.data or []
+            except Exception:
+                self._client = None
+
         items = self._read_file()
         return list(reversed(items[-limit:]))
 
@@ -60,12 +68,12 @@ class ReportStore:
             "created_at": datetime.now(timezone.utc).isoformat(),
         }
 
-        if self._collection is not None:
+        if self._client is not None:
             try:
-                self._collection.insert_one(dict(record))
-                return {**record, "storage": "mongodb"}, "mongodb"
-            except PyMongoError:
-                self._collection = None
+                self._client.table("reports").insert(dict(record)).execute()
+                return {**record, "storage": "supabase"}, "supabase"
+            except Exception:
+                self._client = None
 
         file_record = {**record, "storage": "file"}
         items = self._read_file()
@@ -73,16 +81,20 @@ class ReportStore:
         self._write_file(items)
         return file_record, "file"
 
-
     def delete_report(self, report_id: str) -> bool:
         deleted = False
 
-        if self._collection is not None:
+        if self._client is not None:
             try:
-                result = self._collection.delete_one({"id": report_id})
-                deleted = result.deleted_count > 0
-            except PyMongoError:
-                self._collection = None
+                res = (
+                    self._client.table("reports")
+                    .delete()
+                    .eq("id", report_id)
+                    .execute()
+                )
+                deleted = bool(res.data)
+            except Exception:
+                self._client = None
 
         items = self._read_file()
         remaining = [item for item in items if item.get("id") != report_id]
