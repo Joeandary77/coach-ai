@@ -69,6 +69,7 @@ def _call_free_llm(prompt: str, system_prompt: str) -> tuple[str | None, str | N
                     {"role": "user", "content": prompt},
                 ],
                 "temperature": 0.4,
+                "max_tokens": 1200,
             }
         ).encode("utf-8")
         req = request.Request(
@@ -295,10 +296,37 @@ def generate_session(req: GenerateSessionRequest) -> dict:
     }
 
 
+GREETING_WORDS = {
+    "hi", "hello", "hey", "yo", "sup", "hola", "salam",
+    "good morning", "good afternoon", "good evening",
+    "thanks", "thank you", "thx", "ok", "okay", "cool",
+}
+
+
+def _clean_duplicate_reply(reply: str) -> str:
+    cleaned = reply.strip()
+    half = len(cleaned) // 2
+    if half > 40 and cleaned[:half].strip() == cleaned[half:].strip():
+        return cleaned[:half].strip()
+    return cleaned
+
+
 @app.post("/api/v1/coach/chat", response_model=CoachChatResponse)
 def coach_chat(req: CoachChatRequest) -> CoachChatResponse:
     text = req.message.strip()
+    normalized = text.lower().strip("!.?, ")
     resolved_group, resolved_week = resolve_query_context(text, req.age_group, req.week)
+
+    if normalized in GREETING_WORDS or len(normalized) <= 2:
+        return CoachChatResponse(
+            reply=(
+                f"Hey Coach! Ready to plan for {resolved_group} (Week {resolved_week}). "
+                "Ask me for a 60m court session, a specific drill, a 30m post-practice fitness block, "
+                "or how to adapt today's practice."
+            ),
+            grounded_topics=[],
+            model_mode="conversational-fast",
+        )
     topics, context_lines = retrieve_curriculum_context(
         query=text,
         age_group=resolved_group,
@@ -322,7 +350,7 @@ def coach_chat(req: CoachChatRequest) -> CoachChatResponse:
     llm_reply, llm_mode = _call_free_llm(llm_prompt, system_prompt)
     if llm_reply:
         return CoachChatResponse(
-            reply=llm_reply,
+            reply=_clean_duplicate_reply(llm_reply),
             grounded_topics=topics,
             model_mode=llm_mode or "free-llm",
         )
