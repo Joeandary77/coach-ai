@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
@@ -19,6 +19,9 @@ import {
 } from "@/components/providers/auth-provider";
 import type { BasketballAgeGroup } from "@/types/training";
 
+const LIVE_REPORT_PREFILL_KEY = "coachai_live_report_prefill_v1";
+const DEFAULT_GROUP_STORAGE_KEY = "coachai_default_group_v1";
+
 interface SessionReportEntry {
   id: string;
   date: string;
@@ -27,7 +30,7 @@ interface SessionReportEntry {
   attendanceCount: number;
   readinessRating: "High Energy" | "Normal" | "Fatigued — Adapted";
   notes: string;
-  storage?: "mongodb" | "memory" | "local" | "file";
+  storage?: "supabase" | "mongodb" | "memory" | "local" | "file";
   coachId?: string | null;
   coachName?: string | null;
 }
@@ -40,7 +43,7 @@ interface BackendReportRecord {
   attendance_count: number;
   readiness_rating: SessionReportEntry["readinessRating"];
   notes: string;
-  storage?: "mongodb" | "memory" | "file";
+  storage?: "supabase" | "mongodb" | "memory" | "file";
   coach_id?: string | null;
   coach_name?: string | null;
 }
@@ -93,6 +96,7 @@ export default function SessionReportsPage() {
   const [readinessRating, setReadinessRating] =
     useState<SessionReportEntry["readinessRating"]>("Normal");
   const [notes, setNotes] = useState<string>("");
+  const [prefilledNotice, setPrefilledNotice] = useState<boolean>(false);
 
   function saveLocalReports(next: SessionReportEntry[]) {
     setReports(next);
@@ -103,6 +107,33 @@ export default function SessionReportsPage() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+
+    const savedDefaultGroup = localStorage.getItem(
+      DEFAULT_GROUP_STORAGE_KEY
+    ) as BasketballAgeGroup | null;
+    if (savedDefaultGroup) {
+      setAgeGroup(savedDefaultGroup);
+    }
+
+    // Check if redirected from Live Session with prefill data
+    const rawPrefill = sessionStorage.getItem(LIVE_REPORT_PREFILL_KEY);
+    if (rawPrefill && window.location.search.includes("prefill=1")) {
+      try {
+        const parsed = JSON.parse(rawPrefill) as {
+          ageGroup?: BasketballAgeGroup;
+          sessionType?: SessionReportEntry["sessionType"];
+          notes?: string;
+        };
+        if (parsed.ageGroup) setAgeGroup(parsed.ageGroup);
+        if (parsed.sessionType) setSessionType(parsed.sessionType);
+        if (parsed.notes) setNotes(parsed.notes);
+        setPrefilledNotice(true);
+        sessionStorage.removeItem(LIVE_REPORT_PREFILL_KEY);
+      } catch {
+        // Ignore malformed prefill
+      }
+    }
+
     try {
       const savedReports = localStorage.getItem(STORAGE_REPORTS_KEY);
       if (savedReports) {
@@ -174,6 +205,7 @@ export default function SessionReportsPage() {
         const next = [mapBackendReport(created), ...reports];
         saveLocalReports(next);
         setNotes("");
+        setPrefilledNotice(false);
         return;
       }
     } catch {
@@ -195,6 +227,7 @@ export default function SessionReportsPage() {
 
     saveLocalReports([fallbackEntry, ...reports]);
     setNotes("");
+    setPrefilledNotice(false);
   }
 
   async function handleDeleteReport(id: string) {
@@ -245,6 +278,13 @@ export default function SessionReportsPage() {
               </span>
             )}
           </div>
+
+          {prefilledNotice && (
+            <div className="rounded-xl border border-primary/30 bg-primary/10 px-3 py-2 text-xs font-medium text-primary">
+              Pre-filled from your Live Session. Adjust player count and save
+              below.
+            </div>
+          )}
 
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-muted-foreground">

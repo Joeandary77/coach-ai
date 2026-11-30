@@ -1,7 +1,8 @@
-import { Suspense } from "react";
+﻿import { Suspense } from "react";
 import type { Metadata } from "next";
 
 import { BasketballProgramView } from "@/components/basketball/basketball-program-view";
+import { ProgramModeSwitcher } from "@/components/programs/program-mode-switcher";
 
 export const metadata: Metadata = {
   title: "Basketball Program | CoachAI",
@@ -25,8 +26,11 @@ function BasketballProgramLoading() {
 
 export default function BasketballProgramPage() {
   return (
-    <Suspense fallback={<BasketballProgramLoading />}>
-      <BasketballProgramView />
-    </Suspense>
+    <div>
+      <ProgramModeSwitcher />
+      <Suspense fallback={<BasketballProgramLoading />}>
+        <BasketballProgramView />
+      </Suspense>
+    </div>
   );
 }

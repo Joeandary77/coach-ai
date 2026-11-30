@@ -1,9 +1,11 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
+  ClipboardList,
   Clock,
   Dumbbell,
   MessageSquareQuote,
@@ -26,6 +28,8 @@ import {
   type PlayableSession,
 } from "@/lib/session-builder";
 
+export const LIVE_REPORT_PREFILL_KEY = "coachai_live_report_prefill_v1";
+
 function formatClock(totalSeconds: number): string {
   const clamped = Math.max(0, totalSeconds);
   const mins = Math.floor(clamped / 60);
@@ -33,7 +37,24 @@ function formatClock(totalSeconds: number): string {
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
+function inferAgeGroup(label: string): "U8" | "U10" | "U12 (B)" | "U12 (A)" | "U14-16" {
+  if (label.includes("U8")) return "U8";
+  if (label.includes("U10")) return "U10";
+  if (label.includes("U12 (B)") || label.includes("U12 B")) return "U12 (B)";
+  if (label.includes("U14")) return "U14-16";
+  return "U12 (A)";
+}
+
+function inferSessionFormat(
+  minutes: number
+): "Basketball (60m)" | "Fitness (30m)" | "Saturday Combined (90m)" {
+  if (minutes >= 80) return "Saturday Combined (90m)";
+  if (minutes <= 40) return "Fitness (30m)";
+  return "Basketball (60m)";
+}
+
 export default function LiveSessionPage() {
+  const router = useRouter();
   const presetSessions = useMemo<PlayableSession[]>(() => {
     const combinedU12 = buildCombinedSaturdaySession(
       "bball-w1-sat-u12-a",
@@ -65,7 +86,6 @@ export default function LiveSessionPage() {
     useState<PlayableSession | null>(null);
   const [selectedId, setSelectedId] = useState<string>("");
 
-  // Load generated session from sessionStorage if launched from Session Generator
   useEffect(() => {
     if (typeof window === "undefined") return;
     const raw = sessionStorage.getItem("coachai_active_generated_session");
@@ -101,13 +121,11 @@ export default function LiveSessionPage() {
     );
   }, [availableSessions, selectedId]);
 
-  // Timer state
   const [blockIndex, setBlockIndex] = useState<number>(0);
   const [secondsLeft, setSecondsLeft] = useState<number>(0);
   const [isRunning, setIsRunning] = useState<boolean>(false);
   const [completedSession, setCompletedSession] = useState<boolean>(false);
 
-  // Reset timer when active session changes
   useEffect(() => {
     if (!activeSession || activeSession.blocks.length === 0) return;
     setBlockIndex(0);
@@ -116,7 +134,6 @@ export default function LiveSessionPage() {
     setCompletedSession(false);
   }, [activeSession]);
 
-  // Countdown tick
   useEffect(() => {
     if (!isRunning || !activeSession) return;
 
@@ -124,7 +141,6 @@ export default function LiveSessionPage() {
       setSecondsLeft((prev) => {
         if (prev > 1) return prev - 1;
 
-        // Advance to next block automatically
         if (blockIndex < activeSession.blocks.length - 1) {
           const nextIdx = blockIndex + 1;
           setBlockIndex(nextIdx);
@@ -180,6 +196,20 @@ export default function LiveSessionPage() {
     setSecondsLeft(activeSession.blocks[0].durationMinutes * 60);
   }
 
+  function handleSendToReport() {
+    if (!activeSession || typeof window === "undefined") return;
+    const blockNames = activeSession.blocks.map((b) => b.title).join(", ");
+    const prefill = {
+      ageGroup: inferAgeGroup(
+        `${activeSession.ageGroupLabel} ${activeSession.title}`
+      ),
+      sessionType: inferSessionFormat(activeSession.totalDurationMinutes),
+      notes: `Completed "${activeSession.title}" (${activeSession.totalDurationMinutes} min). Blocks covered: ${blockNames}.`,
+    };
+    sessionStorage.setItem(LIVE_REPORT_PREFILL_KEY, JSON.stringify(prefill));
+    router.push("/reports?prefill=1");
+  }
+
   return (
     <div className="mx-auto max-w-400 space-y-6">
       {/* Header & Session Picker */}
@@ -219,6 +249,15 @@ export default function LiveSessionPage() {
             <Wand2 className="h-4 w-4 text-primary" />
             Custom Session
           </Link>
+
+          <button
+            type="button"
+            onClick={handleSendToReport}
+            className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-orange-400"
+          >
+            <ClipboardList className="h-4 w-4" />
+            Log Report
+          </button>
         </div>
       </div>
 
@@ -330,11 +369,21 @@ export default function LiveSessionPage() {
             </div>
 
             {completedSession && (
-              <div className="mt-4 flex items-center gap-2.5 rounded-xl bg-emerald-500/15 p-3.5 text-sm font-semibold text-emerald-700 dark:text-emerald-300">
-                <CheckCircle2 className="h-5 w-5 shrink-0" />
-                <span>
-                  Session complete! Great work on the court today, Coach.
-                </span>
+              <div className="mt-4 flex flex-col justify-between gap-3 rounded-xl bg-emerald-500/15 p-4 text-sm font-semibold text-emerald-700 dark:text-emerald-300 sm:flex-row sm:items-center">
+                <div className="flex items-center gap-2.5">
+                  <CheckCircle2 className="h-5 w-5 shrink-0" />
+                  <span>
+                    Session complete! Great work on the court today, Coach.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSendToReport}
+                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-emerald-500"
+                >
+                  <ClipboardList className="h-4 w-4" />
+                  Log Post-Session Report &rarr;
+                </button>
               </div>
             )}
 
