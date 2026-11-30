@@ -8,7 +8,6 @@
   Wand2,
   Calendar,
   ClipboardList,
-  UserCircle2,
   Settings,
 } from "lucide-react";
 
@@ -84,13 +83,6 @@ export const navigationItems: NavigationItem[] = [
     shortTitle: "AI Coach",
     href: "/ai-coach",
     icon: Sparkles,
-    group: "planning",
-  },
-  {
-    title: "Coach Profile",
-    shortTitle: "Profile",
-    href: "/login",
-    icon: UserCircle2,
     group: "planning",
   },
   {
