@@ -1,6 +1,5 @@
-import Link from "next/link";
+﻿import Link from "next/link";
 import {
-  Sparkles,
   ArrowRight,
   Trophy,
   Clock,
@@ -9,9 +8,7 @@ import {
 } from "lucide-react";
 
 import { WelcomeBanner } from "@/components/dashboard/welcome-banner";
-import { StatsOverview } from "@/components/dashboard/stats-overview";
 import { CategoryCard } from "@/components/dashboard/category-card";
-import { WeeklyOverview } from "@/components/dashboard/weekly-overview";
 import { UpcomingSessions } from "@/components/dashboard/upcoming-sessions";
 import { QuickActions } from "@/components/dashboard/quick-actions";
 import { AIAssistantPanel } from "@/components/dashboard/ai-assistant-panel";
@@ -28,8 +25,8 @@ export default function Home() {
       {/* Welcome banner */}
       <WelcomeBanner />
 
-      {/* Program statistics */}
-      <StatsOverview />
+      {/* Primary 1-tap coaching shortcuts */}
+      <QuickActions />
 
       {/* Main dashboard layout */}
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
@@ -119,14 +116,23 @@ export default function Home() {
 
           {/* Fitness Age categories */}
           <section className="space-y-4">
-            <div>
-              <h2 className="text-xl font-bold tracking-tight">
-                Saturday Fitness Categories
-              </h2>
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <h2 className="text-xl font-bold tracking-tight">
+                  Saturday Fitness Categories
+                </h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  30-minute post-practice fitness sessions for each age group.
+                </p>
+              </div>
 
-              <p className="mt-1 text-sm text-muted-foreground">
-                30-minute post-practice fitness sessions for each age group.
-              </p>
+              <Link
+                href="/fitness-program"
+                className="inline-flex shrink-0 items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+              >
+                <span>Open Fitness</span>
+                <ArrowRight className="h-4 w-4" />
+              </Link>
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -140,14 +146,8 @@ export default function Home() {
             </div>
           </section>
 
-          {/* Weekly overview */}
-          <WeeklyOverview />
-
           {/* Upcoming sessions */}
           <UpcomingSessions />
-
-          {/* Quick actions */}
-          <QuickActions />
         </div>
 
         {/* Desktop AI assistant */}
@@ -155,34 +155,6 @@ export default function Home() {
           <AIAssistantPanel />
         </aside>
       </div>
-
-      {/* Mobile and tablet AI assistant shortcut */}
-      <section className="rounded-2xl border bg-card p-5 shadow-sm xl:hidden">
-        <div className="flex items-start gap-3">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
-            <Sparkles className="h-6 w-6" />
-          </div>
-
-          <div className="min-w-0 flex-1">
-            <h2 className="text-lg font-bold">
-              AI Coaching Assistant
-            </h2>
-
-            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-              Explore your intelligent coaching workspace.
-              Currently available in preview mode.
-            </p>
-
-            <Link
-              href="/ai-coach"
-              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-orange-400"
-            >
-              Open AI Coach
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
-        </div>
-      </section>
     </div>
   );
 }

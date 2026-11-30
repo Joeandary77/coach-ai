@@ -1,5 +1,4 @@
-
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -9,13 +8,18 @@ import {
   PanelLeftOpen,
 } from "lucide-react";
 
-import { navigationItems } from "@/data/navigation";
+import { navigationItems, type NavGroup } from "@/data/navigation";
 import { cn } from "@/lib/utils";
 
 interface SidebarProps {
   collapsed: boolean;
   onToggle: () => void;
 }
+
+const navSections: { group: NavGroup; label: string }[] = [
+  { group: "coaching", label: "On-Court Coaching" },
+  { group: "planning", label: "Planning & Account" },
+];
 
 export function Sidebar({
   collapsed,
@@ -60,62 +64,60 @@ export function Sidebar({
       {/* Navigation */}
       <nav
         aria-label="Main navigation"
-        className="flex-1 space-y-2 overflow-y-auto px-3 py-6"
+        className="flex-1 space-y-6 overflow-y-auto px-3 py-4"
       >
-        {!collapsed && (
-          <p className="mb-4 px-3 text-xs font-semibold uppercase tracking-widest text-slate-400">
-            Workspace
-          </p>
-        )}
-
-        {navigationItems.map((item) => {
-          const Icon = item.icon;
-
-          const active =
-            pathname === item.href ||
-            (item.href !== "/" &&
-              pathname.startsWith(`${item.href}/`));
+        {navSections.map((section) => {
+          const sectionItems = navigationItems.filter(
+            (item) => item.group === section.group
+          );
 
           return (
-            <Link
-              key={item.href}
-              href={item.href}
-              title={collapsed ? item.title : undefined}
-              aria-label={item.title}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "flex items-center gap-3 rounded-xl px-3 py-3",
-                "text-sm font-medium transition-colors",
-                collapsed && "justify-center",
-                active
-                  ? "bg-sidebar-primary text-sidebar-primary-foreground"
-                  : "text-slate-300 hover:bg-sidebar-accent hover:text-white"
+            <div key={section.group} className="space-y-1.5">
+              {!collapsed ? (
+                <p className="mb-2 px-3 text-xs font-semibold uppercase tracking-widest text-slate-400">
+                  {section.label}
+                </p>
+              ) : (
+                <div className="mx-3 my-2 border-t border-sidebar-border/60" />
               )}
-            >
-              <Icon className="h-5 w-5 shrink-0" />
 
-              {!collapsed && (
-                <span>{item.title}</span>
-              )}
-            </Link>
+              {sectionItems.map((item) => {
+                const Icon = item.icon;
+
+                const active =
+                  pathname === item.href ||
+                  (item.href !== "/" &&
+                    pathname.startsWith(`${item.href}/`));
+
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    title={collapsed ? item.title : undefined}
+                    aria-label={item.title}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "flex items-center gap-3 rounded-xl px-3 py-2.5",
+                      "text-sm font-medium transition-colors",
+                      collapsed && "justify-center",
+                      active
+                        ? "bg-sidebar-primary text-sidebar-primary-foreground"
+                        : "text-slate-300 hover:bg-sidebar-accent hover:text-white"
+                    )}
+                  >
+                    <Icon className="h-5 w-5 shrink-0" />
+
+                    {!collapsed && <span>{item.title}</span>}
+                  </Link>
+                );
+              })}
+            </div>
           );
         })}
       </nav>
 
       {/* Sidebar footer */}
       <div className="border-t border-sidebar-border p-3">
-        {!collapsed && (
-          <div className="mb-3 rounded-xl bg-sidebar-accent p-4">
-            <p className="text-sm font-semibold">
-              CoachAI Workspace
-            </p>
-
-            <p className="mt-1 text-xs text-slate-400">
-              Plan. Coach. Improve.
-            </p>
-          </div>
-        )}
-
         <button
           type="button"
           onClick={onToggle}
