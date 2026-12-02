@@ -16,11 +16,16 @@ import {
 import { allBasketballSessions } from "@/data/basketball-sessions-w3-w4";
 import {
   computePlayerAttendanceStats,
+  deletePlayerFromBackend,
+  fetchAttendanceFromBackend,
+  fetchPlayersFromBackend,
   loadAttendanceRecords,
   loadPlayers,
   ROSTER_DIVISIONS,
   saveAttendanceRecord,
   savePlayers,
+  syncAttendanceToBackend,
+  syncPlayerToBackend,
   type AttendanceStatus,
   type PlayerRecord,
   type RosterDivision,
@@ -44,6 +49,13 @@ export default function RosterAndAttendancePage() {
   useEffect(() => {
     setPlayers(loadPlayers());
     setRecords(loadAttendanceRecords());
+
+    void fetchPlayersFromBackend().then((remotePlayers) => {
+      if (remotePlayers) setPlayers(remotePlayers);
+    });
+    void fetchAttendanceFromBackend().then((remoteRecords) => {
+      if (remoteRecords) setRecords(remoteRecords);
+    });
   }, []);
 
   const divisionSessions = useMemo(() => {
@@ -96,13 +108,8 @@ export default function RosterAndAttendancePage() {
     return map;
   }, [records, activeSessionKey, players, selectedDivision]);
 
-  function handleTogglePresent(playerId: string) {
-    const current = currentStatuses[playerId] ?? "present";
-    const nextStatus: AttendanceStatus =
-      current === "present" ? "absent" : "present";
-    const nextStatuses = { ...currentStatuses, [playerId]: nextStatus };
-
-    const updated = saveAttendanceRecord({
+  function persistAttendance(nextStatuses: Record<string, AttendanceStatus>) {
+    const record: SessionAttendanceRecord = {
       id: activeSessionKey,
       sessionKey: activeSessionKey,
       dateLabel: activeSession?.dateLabel ?? "Practice Session",
@@ -110,8 +117,17 @@ export default function RosterAndAttendancePage() {
       sessionTitle: activeSession?.title ?? `${selectedDivision} Practice`,
       statuses: nextStatuses,
       updatedAt: new Date().toISOString(),
-    });
+    };
+    const updated = saveAttendanceRecord(record);
     setRecords(updated);
+    void syncAttendanceToBackend(record);
+  }
+
+  function handleTogglePresent(playerId: string) {
+    const current = currentStatuses[playerId] ?? "present";
+    const nextStatus: AttendanceStatus =
+      current === "present" ? "absent" : "present";
+    persistAttendance({ ...currentStatuses, [playerId]: nextStatus });
     setSavedBanner("Saved");
     setTimeout(() => setSavedBanner(null), 1500);
   }
@@ -121,16 +137,7 @@ export default function RosterAndAttendancePage() {
     for (const p of divisionPlayers) {
       nextStatuses[p.id] = status;
     }
-    const updated = saveAttendanceRecord({
-      id: activeSessionKey,
-      sessionKey: activeSessionKey,
-      dateLabel: activeSession?.dateLabel ?? "Practice Session",
-      ageGroup: selectedDivision,
-      sessionTitle: activeSession?.title ?? `${selectedDivision} Practice`,
-      statuses: { ...currentStatuses, ...nextStatuses },
-      updatedAt: new Date().toISOString(),
-    });
-    setRecords(updated);
+    persistAttendance({ ...currentStatuses, ...nextStatuses });
     setSavedBanner(`All ${status}`);
     setTimeout(() => setSavedBanner(null), 1500);
   }
@@ -148,6 +155,7 @@ export default function RosterAndAttendancePage() {
     playerId: string,
     category: RosterDivision
   ) {
+    let updatedPlayer: PlayerRecord | null = null;
     const next = players.map((player) => {
       if (player.id !== playerId) return player;
       const exists = player.categories.includes(category);
@@ -157,10 +165,14 @@ export default function RosterAndAttendancePage() {
       const updatedCategories = exists
         ? player.categories.filter((c) => c !== category)
         : [...player.categories, category];
-      return { ...player, categories: updatedCategories };
+      updatedPlayer = { ...player, categories: updatedCategories };
+      return updatedPlayer;
     });
     setPlayers(next);
     savePlayers(next);
+    if (updatedPlayer) {
+      void syncPlayerToBackend(updatedPlayer);
+    }
   }
 
   function handleAddPlayer(e: React.FormEvent) {
@@ -179,6 +191,7 @@ export default function RosterAndAttendancePage() {
     const next = [...players, created];
     setPlayers(next);
     savePlayers(next);
+    void syncPlayerToBackend(created);
     setNewName("");
   }
 
@@ -186,6 +199,7 @@ export default function RosterAndAttendancePage() {
     const next = players.filter((p) => p.id !== playerId);
     setPlayers(next);
     savePlayers(next);
+    void deletePlayerFromBackend(playerId);
   }
 
   const summaryCounts = useMemo(() => {
@@ -306,7 +320,7 @@ export default function RosterAndAttendancePage() {
 
       {/* Main Content: Responsive Player List + Add Player Form */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        {/* Roster & Attendance List (No horizontal scroll on mobile) */}
+        {/* Roster & Attendance List */}
         <section className="space-y-4 rounded-2xl border bg-card p-4 shadow-xs sm:p-5 xl:col-span-8">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div className="flex items-center gap-2">
@@ -334,7 +348,8 @@ export default function RosterAndAttendancePage() {
 
           <div className="space-y-2.5">
             {divisionPlayers.map((player) => {
-              const isPresent = (currentStatuses[player.id] ?? "present") === "present";
+              const isPresent =
+                (currentStatuses[player.id] ?? "present") === "present";
               const stats = computePlayerAttendanceStats(
                 player.id,
                 player.categories,
@@ -351,7 +366,6 @@ export default function RosterAndAttendancePage() {
                       : "bg-background/60"
                   )}
                 >
-                  {/* Left: Name, attendance rate & category chips */}
                   <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="truncate text-sm font-bold">
@@ -359,7 +373,8 @@ export default function RosterAndAttendancePage() {
                       </span>
                       <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
                         {stats.rate}%
-                        {stats.total > 0 && ` (${stats.attended}/${stats.total})`}
+                        {stats.total > 0 &&
+                          ` (${stats.attended}/${stats.total})`}
                       </span>
                     </div>
 
@@ -387,7 +402,6 @@ export default function RosterAndAttendancePage() {
                     </div>
                   </div>
 
-                  {/* Right: Single Present Checkbox Toggle + Remove */}
                   <div className="flex shrink-0 items-center gap-1.5">
                     <button
                       type="button"

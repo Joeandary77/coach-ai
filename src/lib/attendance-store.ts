@@ -1,4 +1,6 @@
-﻿export type RosterDivision = "U8" | "U10" | "U12 (B)" | "U12 (A)" | "U14-16";
+﻿import { getBackendBaseUrl } from "@/components/providers/auth-provider";
+
+export type RosterDivision = "U8" | "U10" | "U12 (B)" | "U12 (A)" | "U14-16";
 
 export type AttendanceStatus = "present" | "absent";
 
@@ -71,6 +73,66 @@ export function savePlayers(players: PlayerRecord[]): void {
   localStorage.setItem(PLAYERS_STORAGE_KEY, JSON.stringify(players));
 }
 
+export async function fetchPlayersFromBackend(): Promise<PlayerRecord[] | null> {
+  const base = getBackendBaseUrl();
+  if (!base) return null;
+  try {
+    const res = await fetch(`${base}/api/v1/players`, { cache: "no-store" });
+    if (!res.ok) return null;
+    const rows = (await res.json()) as Array<{
+      id: string;
+      name: string;
+      categories?: string[];
+      notes?: string;
+    }>;
+    if (!Array.isArray(rows) || rows.length === 0) return null;
+    const normalized: PlayerRecord[] = rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      categories: (r.categories ?? ["U12 (A)"]).map(normalizeRosterDivision),
+      notes: r.notes,
+    }));
+    savePlayers(normalized);
+    return normalized;
+  } catch {
+    return null;
+  }
+}
+
+export async function syncPlayerToBackend(player: PlayerRecord): Promise<boolean> {
+  const base = getBackendBaseUrl();
+  if (!base) return false;
+  try {
+    const res = await fetch(`${base}/api/v1/players`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: player.id,
+        name: player.name,
+        categories: player.categories,
+        notes: player.notes ?? null,
+      }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function deletePlayerFromBackend(playerId: string): Promise<boolean> {
+  const base = getBackendBaseUrl();
+  if (!base) return false;
+  try {
+    const res = await fetch(
+      `${base}/api/v1/players/${encodeURIComponent(playerId)}`,
+      { method: "DELETE" }
+    );
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export function loadAttendanceRecords(): SessionAttendanceRecord[] {
   if (typeof window === "undefined") return [];
   try {
@@ -96,6 +158,66 @@ export function saveAttendanceRecord(
     localStorage.setItem(ATTENDANCE_STORAGE_KEY, JSON.stringify(next));
   }
   return next;
+}
+
+export async function fetchAttendanceFromBackend(): Promise<
+  SessionAttendanceRecord[] | null
+> {
+  const base = getBackendBaseUrl();
+  if (!base) return null;
+  try {
+    const res = await fetch(`${base}/api/v1/attendance`, { cache: "no-store" });
+    if (!res.ok) return null;
+    const rows = (await res.json()) as Array<{
+      id: string;
+      session_key: string;
+      date_label: string;
+      age_group: string;
+      session_title: string;
+      statuses: Record<string, AttendanceStatus>;
+      updated_at: string;
+    }>;
+    if (!Array.isArray(rows)) return null;
+    const normalized: SessionAttendanceRecord[] = rows.map((r) => ({
+      id: r.id,
+      sessionKey: r.session_key,
+      dateLabel: r.date_label,
+      ageGroup: normalizeRosterDivision(r.age_group),
+      sessionTitle: r.session_title,
+      statuses: r.statuses ?? {},
+      updatedAt: r.updated_at,
+    }));
+    if (typeof window !== "undefined") {
+      localStorage.setItem(ATTENDANCE_STORAGE_KEY, JSON.stringify(normalized));
+    }
+    return normalized;
+  } catch {
+    return null;
+  }
+}
+
+export async function syncAttendanceToBackend(
+  record: SessionAttendanceRecord
+): Promise<boolean> {
+  const base = getBackendBaseUrl();
+  if (!base) return false;
+  try {
+    const res = await fetch(`${base}/api/v1/attendance`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: record.id,
+        session_key: record.sessionKey,
+        date_label: record.dateLabel,
+        age_group: record.ageGroup,
+        session_title: record.sessionTitle,
+        statuses: record.statuses,
+      }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 export function computePlayerAttendanceStats(

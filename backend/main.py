@@ -460,3 +460,59 @@ def save_checklist_rating(
         coach_name=record.get("coach_name"),
         updated_at=str(record.get("updated_at", "")),
     )
+
+
+from fastapi import HTTPException
+from pydantic import BaseModel
+from roster_store import RosterAttendanceStore
+
+roster_store = RosterAttendanceStore(
+    supabase_url=supabase_url,
+    supabase_key=supabase_key,
+)
+
+
+class PlayerUpsertIn(BaseModel):
+    id: str
+    name: str
+    categories: list[str]
+    notes: str | None = None
+
+
+class AttendanceUpsertIn(BaseModel):
+    id: str | None = None
+    session_key: str
+    date_label: str = "Practice Session"
+    age_group: str
+    session_title: str = "Practice"
+    statuses: dict[str, str]
+
+
+@app.get("/api/v1/players")
+def get_players() -> list[dict]:
+    return roster_store.list_players()
+
+
+@app.put("/api/v1/players", status_code=200)
+def put_player(payload: PlayerUpsertIn) -> dict:
+    if not payload.name.strip():
+        raise HTTPException(status_code=422, detail="Player name is required")
+    return roster_store.upsert_player(payload.model_dump())
+
+
+@app.delete("/api/v1/players/{player_id}")
+def remove_player(player_id: str) -> dict:
+    deleted = roster_store.delete_player(player_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Player not found")
+    return {"deleted": True, "id": player_id}
+
+
+@app.get("/api/v1/attendance")
+def get_attendance() -> list[dict]:
+    return roster_store.list_attendance()
+
+
+@app.put("/api/v1/attendance", status_code=200)
+def put_attendance(payload: AttendanceUpsertIn) -> dict:
+    return roster_store.upsert_attendance(payload.model_dump())
