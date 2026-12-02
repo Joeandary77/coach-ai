@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { motion } from "motion/react";
@@ -72,12 +72,12 @@ export function CategoryCard({
         duration: 0.35,
         delay: index * 0.08,
       }}
-      className="group flex h-full flex-col rounded-2xl border bg-card p-5 shadow-sm transition-all hover:border-primary/40 hover:shadow-md"
+      className="group flex h-full flex-col rounded-2xl border bg-card p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
     >
       {/* Category heading */}
       <div className="flex items-center gap-3">
         <div
-          className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${styles.background} ${styles.icon}`}
+          className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105 ${styles.background} ${styles.icon}`}
         >
           <Users className="h-6 w-6" />
         </div>
@@ -113,12 +113,12 @@ export function CategoryCard({
       {/* Session information */}
       <div className="mt-5 flex flex-wrap gap-4 text-xs text-muted-foreground">
         <div className="flex items-center gap-1.5">
-          <CalendarDays className="h-4 w-4" />
+          <CalendarDays className="h-4 w-4 text-primary/80" />
           {category.totalSessions} sessions
         </div>
 
         <div className="flex items-center gap-1.5">
-          <Timer className="h-4 w-4" />
+          <Timer className="h-4 w-4 text-primary/80" />
           {category.sessionDuration} min
         </div>
       </div>
@@ -130,9 +130,9 @@ export function CategoryCard({
             Program progress
           </span>
 
-          <span className="text-muted-foreground">
+          <span className="font-semibold text-muted-foreground">
             {category.completedSessions}/
-            {category.totalSessions}
+            {category.totalSessions} ({progress}%)
           </span>
         </div>
 
@@ -154,9 +154,9 @@ export function CategoryCard({
       {/* Program navigation */}
       <Link
         href={`/fitness-program?category=${category.id}`}
-        className="mt-5 flex items-center justify-between rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-accent-foreground transition-colors hover:bg-primary hover:text-primary-foreground"
+        className="mt-5 flex min-h-11 items-center justify-between rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-accent-foreground transition-all hover:bg-primary hover:text-primary-foreground active:scale-[0.98]"
       >
-        View Program
+        <span>View Program</span>
 
         <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
       </Link>

@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { motion } from "motion/react";
@@ -20,8 +20,14 @@ export function WelcomeBanner() {
       initial={false}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4 }}
-      className="relative overflow-hidden rounded-3xl bg-[#14213D] p-6 text-white md:p-8"
+      className="relative overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-[#14213D] via-[#19294B] to-[#0F172A] p-6 text-white shadow-lg shadow-[#14213D]/15 md:p-8"
     >
+      {/* Subtle warm radial glow */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full bg-primary/20 blur-3xl"
+      />
+
       {/* Basketball court decoration */}
       <div
         aria-hidden="true"
@@ -48,7 +54,7 @@ export function WelcomeBanner() {
 
       {/* Banner content */}
       <div className="relative z-10">
-        <span className="inline-flex rounded-full bg-primary/20 px-3 py-1 text-xs font-semibold tracking-wide text-orange-300">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/15 px-3 py-1 text-xs font-semibold tracking-wide text-orange-300">
           BASKETBALL &amp; FITNESS ACADEMY
         </span>
 
@@ -62,16 +68,20 @@ export function WelcomeBanner() {
           across every academy age group.
         </p>
 
-        {/* Program information */}
-        <div className="mt-5 flex flex-wrap gap-4 text-xs text-slate-300 sm:text-sm">
-          <div className="flex items-center gap-2">
-            <Trophy className="h-4 w-4 text-primary" />
-            Basketball: {basketballDashboardStats.totalSessions} sessions (Wed, Thu &amp; Sat)
+        {/* Program information pills */}
+        <div className="mt-5 flex flex-wrap gap-2.5 text-xs text-slate-200 sm:text-sm">
+          <div className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5">
+            <Trophy className="h-4 w-4 shrink-0 text-primary" />
+            <span>
+              Basketball: {basketballDashboardStats.totalSessions} sessions (Wed, Thu &amp; Sat)
+            </span>
           </div>
 
-          <div className="flex items-center gap-2">
-            <CalendarDays className="h-4 w-4 text-primary" />
-            Fitness: Every {programConfig.trainingDay} ({programConfig.sessionDuration} min)
+          <div className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5">
+            <CalendarDays className="h-4 w-4 shrink-0 text-primary" />
+            <span>
+              Fitness: Every {programConfig.trainingDay} ({programConfig.sessionDuration} min)
+            </span>
           </div>
         </div>
 
@@ -79,7 +89,7 @@ export function WelcomeBanner() {
         <div className="mt-6 flex flex-wrap gap-3">
           <Link
             href="/basketball-program"
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-orange-400"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition-all hover:bg-orange-400 active:scale-[0.98]"
           >
             Basketball Program
             <ArrowRight className="h-4 w-4" />
@@ -87,7 +97,7 @@ export function WelcomeBanner() {
 
           <Link
             href="/fitness-program"
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/20"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-5 py-2.5 text-sm font-semibold text-white transition-all hover:bg-white/20 active:scale-[0.98]"
           >
             Fitness Program
             <ArrowRight className="h-4 w-4" />
@@ -95,7 +105,7 @@ export function WelcomeBanner() {
 
           <Link
             href="/live-session"
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/5 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/10"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/5 px-5 py-2.5 text-sm font-semibold text-white transition-all hover:bg-white/10 active:scale-[0.98]"
           >
             <Timer className="h-4 w-4" />
             Live Session
