@@ -6,6 +6,7 @@
   Timer,
   Wand2,
   Calendar,
+  Users,
   ClipboardList,
   Settings,
 } from "lucide-react";
@@ -76,6 +77,14 @@ export const navigationItems: NavigationItem[] = [
     description: "Weekly schedule and Saturday combined blocks",
     href: "/calendar",
     icon: Calendar,
+    group: "admin",
+  },
+  {
+    title: "Roster & Attendance",
+    shortTitle: "Roster",
+    description: "Manage player categories and track session attendance",
+    href: "/roster",
+    icon: Users,
     group: "admin",
   },
   {
