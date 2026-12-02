@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
 
@@ -37,6 +37,9 @@ interface ChatMessage {
 
 interface AIAssistantPanelProps {
   fullPage?: boolean;
+  initialGroup?: string;
+  initialWeek?: number;
+  initialPrompt?: string;
 }
 
 const initialMessages: ChatMessage[] = [
@@ -76,26 +79,43 @@ function formatAssistantLines(content: string): string[] {
 
 export function AIAssistantPanel({
   fullPage = false,
+  initialGroup,
+  initialWeek,
+  initialPrompt,
 }: AIAssistantPanelProps) {
+  const validInitialGroup =
+    initialGroup && (AGE_GROUPS as readonly string[]).includes(initialGroup)
+      ? initialGroup
+      : undefined;
+  const validInitialWeek =
+    initialWeek && (WEEKS as readonly number[]).includes(initialWeek)
+      ? initialWeek
+      : undefined;
+
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [input, setInput] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [backendConnected, setBackendConnected] = useState<boolean | null>(
     null
   );
-  const [selectedGroup, setSelectedGroup] = useState<string>("U12 (A)");
-  const [selectedWeek, setSelectedWeek] = useState<number>(1);
+  const [selectedGroup, setSelectedGroup] = useState<string>(
+    validInitialGroup ?? "U12 (A)"
+  );
+  const [selectedWeek, setSelectedWeek] = useState<number>(
+    validInitialWeek ?? 1
+  );
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const messagesContainerRef = useRef<HTMLDivElement>(null);
+  const autoSentPromptRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined" || validInitialGroup) return;
     const savedGroup = localStorage.getItem(DEFAULT_GROUP_STORAGE_KEY)?.trim();
     if (savedGroup && (AGE_GROUPS as readonly string[]).includes(savedGroup)) {
       setSelectedGroup(savedGroup);
     }
-  }, []);
+  }, [validInitialGroup]);
 
   useEffect(() => {
     const container = messagesContainerRef.current;
@@ -136,75 +156,90 @@ export function AIAssistantPanel({
     }
   }
 
-  async function sendMessage(value: string) {
-    const content = value.trim();
-    if (!content || isSending) return;
+  const sendMessage = useCallback(
+    async (value: string, overrideGroup?: string, overrideWeek?: number) => {
+      const content = value.trim();
+      if (!content || isSending) return;
 
-    const detectedGroup = detectAgeGroupFromPrompt(content);
-    const effectiveGroup = detectedGroup ?? selectedGroup;
-    if (detectedGroup && detectedGroup !== selectedGroup) {
-      setSelectedGroup(detectedGroup);
-    }
-
-    const userMessage: ChatMessage = {
-      id: crypto.randomUUID(),
-      role: "user",
-      content,
-    };
-
-    setMessages((previous) => [...previous, userMessage]);
-    setInput("");
-    setIsSending(true);
-
-    try {
-      const response = await fetch(`${getBackendBaseUrl()}/api/v1/coach/chat`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          message: content,
-          age_group: effectiveGroup,
-          week: selectedWeek,
-        }),
-      });
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
+      const baseGroup = overrideGroup ?? selectedGroup;
+      const effectiveWeek = overrideWeek ?? selectedWeek;
+      const detectedGroup = detectAgeGroupFromPrompt(content);
+      const effectiveGroup = detectedGroup ?? baseGroup;
+      if (detectedGroup && detectedGroup !== selectedGroup) {
+        setSelectedGroup(detectedGroup);
       }
 
-      const data = (await response.json()) as {
-        reply: string;
-        grounded_topics?: string[];
-        model_mode?: string;
+      const userMessage: ChatMessage = {
+        id: crypto.randomUUID(),
+        role: "user",
+        content,
       };
 
-      setBackendConnected(true);
-      setMessages((previous) => [
-        ...previous,
-        {
-          id: crypto.randomUUID(),
-          role: "assistant",
-          content: data.reply,
-          meta: data.grounded_topics?.length
-            ? `${effectiveGroup} · Week ${selectedWeek} · ${data.grounded_topics.join(" · ")}`
-            : data.model_mode,
-        },
-      ]);
-    } catch {
-      setBackendConnected(false);
-      setMessages((previous) => [
-        ...previous,
-        {
-          id: crypto.randomUUID(),
-          role: "assistant",
-          content:
-            "CoachAI cloud assistant is waking up or temporarily unreachable. Wait a few seconds and send your question again.",
-          meta: "Reconnecting",
-        },
-      ]);
-    } finally {
-      setIsSending(false);
-    }
-  }
+      setMessages((previous) => [...previous, userMessage]);
+      setInput("");
+      setIsSending(true);
+
+      try {
+        const response = await fetch(
+          `${getBackendBaseUrl()}/api/v1/coach/chat`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              message: content,
+              age_group: effectiveGroup,
+              week: effectiveWeek,
+            }),
+          }
+        );
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+
+        const data = (await response.json()) as {
+          reply: string;
+          grounded_topics?: string[];
+          model_mode?: string;
+        };
+
+        setBackendConnected(true);
+        setMessages((previous) => [
+          ...previous,
+          {
+            id: crypto.randomUUID(),
+            role: "assistant",
+            content: data.reply,
+            meta: data.grounded_topics?.length
+              ? `${effectiveGroup} · Week ${effectiveWeek} · ${data.grounded_topics.join(" · ")}`
+              : data.model_mode,
+          },
+        ]);
+      } catch {
+        setBackendConnected(false);
+        setMessages((previous) => [
+          ...previous,
+          {
+            id: crypto.randomUUID(),
+            role: "assistant",
+            content:
+              "CoachAI cloud assistant is waking up or temporarily unreachable. Wait a few seconds and send your question again.",
+            meta: "Reconnecting",
+          },
+        ]);
+      } finally {
+        setIsSending(false);
+      }
+    },
+    [isSending, selectedGroup, selectedWeek]
+  );
+
+  useEffect(() => {
+    const trimmed = initialPrompt?.trim();
+    if (!trimmed || autoSentPromptRef.current === trimmed) return;
+    autoSentPromptRef.current = trimmed;
+    void sendMessage(trimmed, validInitialGroup, validInitialWeek);
+  }, [initialPrompt, validInitialGroup, validInitialWeek, sendMessage]);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

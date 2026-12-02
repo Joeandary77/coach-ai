@@ -11,11 +11,12 @@
   Settings,
 } from "lucide-react";
 
-export type NavGroup = "coaching" | "planning";
+export type NavGroup = "court" | "programs" | "admin";
 
 export interface NavigationItem {
   title: string;
   shortTitle: string;
+  description: string;
   href: string;
   icon: typeof LayoutDashboard;
   group: NavGroup;
@@ -25,85 +26,89 @@ export const navigationItems: NavigationItem[] = [
   {
     title: "Dashboard",
     shortTitle: "Home",
+    description: "Today's overview, quick actions, and upcoming sessions",
     href: "/",
     icon: LayoutDashboard,
-    group: "coaching",
-  },
-  {
-    title: "Basketball Program",
-    shortTitle: "Basketball",
-    href: "/basketball-program",
-    icon: Trophy,
-    group: "coaching",
-  },
-  {
-    title: "Fitness Program",
-    shortTitle: "Fitness",
-    href: "/fitness-program",
-    icon: CalendarDays,
-    group: "coaching",
-  },
-  {
-    title: "Live Session",
-    shortTitle: "Live",
-    href: "/live-session",
-    icon: Timer,
-    group: "coaching",
-  },
-  {
-    title: "Session Reports",
-    shortTitle: "Reports",
-    href: "/reports",
-    icon: ClipboardList,
-    group: "coaching",
-  },
-  {
-    title: "Drill & Exercise Library",
-    shortTitle: "Library",
-    href: "/exercise-library",
-    icon: Dumbbell,
-    group: "planning",
-  },
-  {
-    title: "Session Generator",
-    shortTitle: "Generator",
-    href: "/session-generator",
-    icon: Wand2,
-    group: "planning",
-  },
-  {
-    title: "Training Calendar",
-    shortTitle: "Calendar",
-    href: "/calendar",
-    icon: Calendar,
-    group: "planning",
+    group: "court",
   },
   {
     title: "AI Coach",
     shortTitle: "AI Coach",
+    description: "Ask for drills, session adjustments, and coaching cues",
     href: "/ai-coach",
     icon: Sparkles,
-    group: "planning",
+    group: "court",
+  },
+  {
+    title: "Live Session",
+    shortTitle: "Live",
+    description: "Run block timers and on-court session flow",
+    href: "/live-session",
+    icon: Timer,
+    group: "court",
+  },
+  {
+    title: "Basketball Program",
+    shortTitle: "Basketball",
+    description: "60m court curriculum by age group and week",
+    href: "/basketball-program",
+    icon: Trophy,
+    group: "programs",
+  },
+  {
+    title: "Fitness Program",
+    shortTitle: "Fitness",
+    description: "30m post-practice conditioning and bodyweight circuits",
+    href: "/fitness-program",
+    icon: CalendarDays,
+    group: "programs",
+  },
+  {
+    title: "Session Generator",
+    shortTitle: "Generator",
+    description: "Build custom 60m, 30m, or 90m practice plans",
+    href: "/session-generator",
+    icon: Wand2,
+    group: "programs",
+  },
+  {
+    title: "Drill & Exercise Library",
+    shortTitle: "Library",
+    description: "Browse drills, progressions, and coaching cues",
+    href: "/exercise-library",
+    icon: Dumbbell,
+    group: "programs",
+  },
+  {
+    title: "Training Calendar",
+    shortTitle: "Calendar",
+    description: "Weekly schedule and Saturday combined blocks",
+    href: "/calendar",
+    icon: Calendar,
+    group: "admin",
+  },
+  {
+    title: "Session Reports",
+    shortTitle: "Reports",
+    description: "Post-practice logs, checklists, and player notes",
+    href: "/reports",
+    icon: ClipboardList,
+    group: "admin",
   },
   {
     title: "Settings",
     shortTitle: "Settings",
+    description: "Academy preferences and account configuration",
     href: "/settings",
     icon: Settings,
-    group: "planning",
+    group: "admin",
   },
 ];
 
 export const mobileNavigationItems = navigationItems.filter((item) =>
-  ["/", "/basketball-program", "/live-session", "/reports"].includes(item.href)
+  ["/", "/ai-coach", "/live-session", "/basketball-program"].includes(item.href)
 );
 
-export const mobileMoreItems = navigationItems.filter((item) =>
-  [
-    "/exercise-library",
-    "/session-generator",
-    "/calendar",
-    "/ai-coach",
-    "/settings",
-  ].includes(item.href)
+export const mobileMoreItems = navigationItems.filter(
+  (item) => !mobileNavigationItems.some((primary) => primary.href === item.href)
 );

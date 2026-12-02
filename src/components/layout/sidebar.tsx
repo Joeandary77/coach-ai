@@ -17,8 +17,9 @@ interface SidebarProps {
 }
 
 const navSections: { group: NavGroup; label: string }[] = [
-  { group: "coaching", label: "On-Court Coaching" },
-  { group: "planning", label: "Planning & Account" },
+  { group: "court", label: "On-Court" },
+  { group: "programs", label: "Programs & Drills" },
+  { group: "admin", label: "Schedule & Admin" },
 ];
 
 export function Sidebar({
@@ -38,9 +39,10 @@ export function Sidebar({
       )}
     >
       {/* Branding */}
-      <div
+      <Link
+        href="/"
         className={cn(
-          "flex h-20 items-center gap-3 px-5",
+          "flex h-20 items-center gap-3 px-5 transition-opacity hover:opacity-90",
           collapsed && "justify-center px-0"
         )}
       >
@@ -59,12 +61,12 @@ export function Sidebar({
             </p>
           </div>
         )}
-      </div>
+      </Link>
 
       {/* Navigation */}
       <nav
         aria-label="Main navigation"
-        className="flex-1 space-y-6 overflow-y-auto px-3 py-4"
+        className="flex-1 space-y-5 overflow-y-auto px-3 py-3"
       >
         {navSections.map((section) => {
           const sectionItems = navigationItems.filter(
@@ -72,9 +74,9 @@ export function Sidebar({
           );
 
           return (
-            <div key={section.group} className="space-y-1.5">
+            <div key={section.group} className="space-y-1">
               {!collapsed ? (
-                <p className="mb-2 px-3 text-xs font-semibold uppercase tracking-widest text-slate-400">
+                <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-widest text-slate-400">
                   {section.label}
                 </p>
               ) : (
@@ -101,13 +103,13 @@ export function Sidebar({
                       "text-sm font-medium transition-colors",
                       collapsed && "justify-center",
                       active
-                        ? "bg-sidebar-primary text-sidebar-primary-foreground"
+                        ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-sm"
                         : "text-slate-300 hover:bg-sidebar-accent hover:text-white"
                     )}
                   >
                     <Icon className="h-5 w-5 shrink-0" />
 
-                    {!collapsed && <span>{item.title}</span>}
+                    {!collapsed && <span className="truncate">{item.title}</span>}
                   </Link>
                 );
               })}

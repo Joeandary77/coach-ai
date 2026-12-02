@@ -1,11 +1,11 @@
-
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 
 import { Sidebar } from "./sidebar";
 import { Header } from "./header";
 import { MobileNav } from "./mobile-nav";
+import { FloatingAICoach } from "./floating-ai-coach";
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -31,6 +31,7 @@ export function AppShell({
         </main>
       </div>
 
+      <FloatingAICoach />
       <MobileNav />
     </div>
   );

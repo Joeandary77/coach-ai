@@ -1,4 +1,25 @@
-﻿import { AIAssistantPanel } from "@/components/dashboard/ai-assistant-panel";
+﻿"use client";
+
+import { Suspense } from "react";
+import { useSearchParams } from "next/navigation";
+import { AIAssistantPanel } from "@/components/dashboard/ai-assistant-panel";
+
+function AICoachContent() {
+  const searchParams = useSearchParams();
+  const ageGroup = searchParams.get("ageGroup") ?? undefined;
+  const weekParam = searchParams.get("week");
+  const week = weekParam ? Number(weekParam) : undefined;
+  const prompt = searchParams.get("prompt") ?? undefined;
+
+  return (
+    <AIAssistantPanel
+      fullPage
+      initialGroup={ageGroup}
+      initialWeek={week}
+      initialPrompt={prompt}
+    />
+  );
+}
 
 export default function AICoachPage() {
   return (
@@ -14,7 +35,9 @@ export default function AICoachPage() {
         </div>
       </div>
 
-      <AIAssistantPanel fullPage />
+      <Suspense fallback={<AIAssistantPanel fullPage />}>
+        <AICoachContent />
+      </Suspense>
     </div>
   );
 }
