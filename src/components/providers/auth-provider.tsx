@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import {
   createContext,
@@ -10,7 +10,7 @@ import {
 } from "react";
 
 const BACKEND_URL_STORAGE_KEY = "coachai_backend_url_v1";
-const DEFAULT_BACKEND_URL = "";
+const DEFAULT_BACKEND_URL = (process.env.NEXT_PUBLIC_BACKEND_URL ?? "").trim().replace(/\/+$/, "");
 const AUTH_TOKEN_STORAGE_KEY = "coachai_auth_token_v1";
 const AUTH_COACH_STORAGE_KEY = "coachai_auth_coach_v1";
 
