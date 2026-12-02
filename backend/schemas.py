@@ -71,6 +71,7 @@ class SessionReportCreate(BaseModel):
     attendance_count: int = Field(..., ge=0, le=100)
     readiness_rating: str
     notes: str = Field(..., min_length=1, max_length=2000)
+    optional_note: str | None = Field(default=None, max_length=2000)
 
 
 class SessionReportRecord(SessionReportCreate):
@@ -92,3 +93,4 @@ class ChecklistRatingRecord(ChecklistRatingUpsert):
     coach_id: str | None = None
     coach_name: str | None = None
     updated_at: str
+

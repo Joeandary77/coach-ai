@@ -21,6 +21,24 @@ export interface SessionAttendanceRecord {
   updatedAt: string;
 }
 
+export interface SubmitRosterReportInput {
+  ageGroup: RosterDivision;
+  sessionTitle: string;
+  dateLabel: string;
+  presentNames: string[];
+  absentNames: string[];
+  readinessRating?: "High Energy" | "Normal" | "Fatigued — Adapted";
+  extraNotes?: string;
+  token?: string | null;
+}
+
+export interface SubmitRosterReportResult {
+  ok: boolean;
+  storage: "supabase" | "local";
+  attendanceSynced: boolean;
+  error?: string;
+}
+
 export const ROSTER_DIVISIONS: RosterDivision[] = [
   "U8",
   "U10",
@@ -29,8 +47,10 @@ export const ROSTER_DIVISIONS: RosterDivision[] = [
   "U14-16",
 ];
 
+const LOCAL_BACKEND_FALLBACK = "http://127.0.0.1:8000";
 const PLAYERS_STORAGE_KEY = "coachai_players_v2";
 const ATTENDANCE_STORAGE_KEY = "coachai_attendance_v2";
+const REPORTS_STORAGE_KEY = "coachai_session_reports_v1";
 
 const DEFAULT_PLAYERS: PlayerRecord[] = [
   { id: "p-1", name: "Test 1", categories: ["U8"] },
@@ -44,6 +64,19 @@ const DEFAULT_PLAYERS: PlayerRecord[] = [
   { id: "p-9", name: "Test 9", categories: ["U14-16"] },
   { id: "p-10", name: "Test 10", categories: ["U14-16"] },
 ];
+
+function resolveApiBase(): string {
+  const configured = getBackendBaseUrl().trim();
+  if (configured) return configured;
+  if (
+    typeof window !== "undefined" &&
+    (window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1")
+  ) {
+    return LOCAL_BACKEND_FALLBACK;
+  }
+  return "";
+}
 
 export function normalizeRosterDivision(raw: string): RosterDivision {
   if (raw.includes("U8") && !raw.includes("10")) return "U8";
@@ -74,7 +107,7 @@ export function savePlayers(players: PlayerRecord[]): void {
 }
 
 export async function fetchPlayersFromBackend(): Promise<PlayerRecord[] | null> {
-  const base = getBackendBaseUrl();
+  const base = resolveApiBase();
   if (!base) return null;
   try {
     const res = await fetch(`${base}/api/v1/players`, { cache: "no-store" });
@@ -100,7 +133,7 @@ export async function fetchPlayersFromBackend(): Promise<PlayerRecord[] | null> 
 }
 
 export async function syncPlayerToBackend(player: PlayerRecord): Promise<boolean> {
-  const base = getBackendBaseUrl();
+  const base = resolveApiBase();
   if (!base) return false;
   try {
     const res = await fetch(`${base}/api/v1/players`, {
@@ -120,7 +153,7 @@ export async function syncPlayerToBackend(player: PlayerRecord): Promise<boolean
 }
 
 export async function deletePlayerFromBackend(playerId: string): Promise<boolean> {
-  const base = getBackendBaseUrl();
+  const base = resolveApiBase();
   if (!base) return false;
   try {
     const res = await fetch(
@@ -163,7 +196,7 @@ export function saveAttendanceRecord(
 export async function fetchAttendanceFromBackend(): Promise<
   SessionAttendanceRecord[] | null
 > {
-  const base = getBackendBaseUrl();
+  const base = resolveApiBase();
   if (!base) return null;
   try {
     const res = await fetch(`${base}/api/v1/attendance`, { cache: "no-store" });
@@ -199,7 +232,7 @@ export async function fetchAttendanceFromBackend(): Promise<
 export async function syncAttendanceToBackend(
   record: SessionAttendanceRecord
 ): Promise<boolean> {
-  const base = getBackendBaseUrl();
+  const base = resolveApiBase();
   if (!base) return false;
   try {
     const res = await fetch(`${base}/api/v1/attendance`, {
@@ -217,6 +250,134 @@ export async function syncAttendanceToBackend(
     return res.ok;
   } catch {
     return false;
+  }
+}
+
+export async function submitAttendanceReportToBackend(
+  input: SubmitRosterReportInput
+): Promise<SubmitRosterReportResult> {
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const sessionType =
+    input.ageGroup === "U8" || input.ageGroup === "U10"
+      ? "Basketball (60m)"
+      : "Saturday Combined (90m)";
+  const readinessRating = input.readinessRating ?? "High Energy";
+
+  const presentList =
+    input.presentNames.length > 0 ? input.presentNames.join(", ") : "None";
+  const absentList =
+    input.absentNames.length > 0 ? input.absentNames.join(", ") : "None";
+  const noteParts = [
+    `[${input.ageGroup}] ${input.sessionTitle} (${input.dateLabel})`,
+    `Present (${input.presentNames.length}): ${presentList}`,
+    `Absent (${input.absentNames.length}): ${absentList}`,
+  ];
+  if (input.extraNotes && input.extraNotes.trim()) {
+    noteParts.push(`Coach Notes: ${input.extraNotes.trim()}`);
+  }
+  const notes = noteParts.join(" | ").slice(0, 2000);
+
+  const base = resolveApiBase();
+  if (!base) {
+    return {
+      ok: false,
+      storage: "local",
+      attendanceSynced: false,
+      error: "Backend URL is not configured.",
+    };
+  }
+
+  try {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    if (input.token) {
+      headers.Authorization = `Bearer ${input.token}`;
+    }
+
+    const res = await fetch(`${base}/api/v1/reports`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        date: todayIso,
+        age_group: input.ageGroup,
+        session_type: sessionType,
+        attendance_count: input.presentNames.length,
+        readiness_rating: readinessRating,
+        notes,
+        optional_note: input.extraNotes?.trim() || null,
+      }),
+    });
+
+    if (!res.ok) {
+      const errBody = (await res.json().catch(() => ({}))) as {
+        detail?: unknown;
+      };
+      const detailText =
+        typeof errBody.detail === "string"
+          ? errBody.detail
+          : `HTTP ${res.status} from ${base}/api/v1/reports`;
+      return {
+        ok: false,
+        storage: "local",
+        attendanceSynced: true,
+        error: detailText,
+      };
+    }
+
+    const created = (await res.json()) as {
+      id: string;
+      date: string;
+      age_group: RosterDivision;
+      session_type: string;
+      attendance_count: number;
+      readiness_rating: string;
+      notes: string;
+      storage?: "supabase" | "file" | "memory" | "local";
+      coach_id?: string | null;
+      coach_name?: string | null;
+    };
+
+    if (typeof window !== "undefined") {
+      try {
+        const raw = localStorage.getItem(REPORTS_STORAGE_KEY);
+        const existing = raw ? (JSON.parse(raw) as unknown[]) : [];
+        const mapped = {
+          id: created.id,
+          date: created.date,
+          ageGroup: created.age_group,
+          sessionType: created.session_type,
+          attendanceCount: created.attendance_count,
+          readinessRating: created.readiness_rating,
+          notes: created.notes,
+          storage: created.storage ?? "supabase",
+          coachId: created.coach_id ?? null,
+          coachName: created.coach_name ?? null,
+        };
+        localStorage.setItem(
+          REPORTS_STORAGE_KEY,
+          JSON.stringify([mapped, ...existing])
+        );
+      } catch {
+        // ignore localStorage parse error
+      }
+    }
+
+    return {
+      ok: true,
+      storage: created.storage === "supabase" ? "supabase" : "local",
+      attendanceSynced: true,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      storage: "local",
+      attendanceSynced: true,
+      error:
+        err instanceof Error
+          ? `Could not reach ${base}/api/v1/reports: ${err.message}`
+          : `Could not reach ${base}/api/v1/reports`,
+    };
   }
 }
 
@@ -240,3 +401,4 @@ export function computePlayerAttendanceStats(
   const rate = Math.round((attended / relevantRecords.length) * 100);
   return { attended, total: relevantRecords.length, rate };
 }
+

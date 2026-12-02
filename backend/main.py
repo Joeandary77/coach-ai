@@ -376,6 +376,7 @@ def list_reports() -> list[SessionReportRecord]:
             attendance_count=item["attendance_count"],
             readiness_rating=item["readiness_rating"],
             notes=item["notes"],
+            optional_note=item.get("optional_note"),
             storage=item.get("storage") or default_storage,
             coach_id=item.get("coach_id"),
             coach_name=item.get("coach_name"),
@@ -403,6 +404,7 @@ def create_report(
         attendance_count=record["attendance_count"],
         readiness_rating=record["readiness_rating"],
         notes=record["notes"],
+        optional_note=record.get("optional_note"),
         storage=mode,
         coach_id=record.get("coach_id"),
         coach_name=record.get("coach_name"),
@@ -516,3 +518,4 @@ def get_attendance() -> list[dict]:
 @app.put("/api/v1/attendance", status_code=200)
 def put_attendance(payload: AttendanceUpsertIn) -> dict:
     return roster_store.upsert_attendance(payload.model_dump())
+

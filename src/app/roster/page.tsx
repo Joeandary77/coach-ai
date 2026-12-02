@@ -7,12 +7,14 @@ import {
   Play,
   Plus,
   Search,
+  Send,
   Trash2,
   UserCheck,
   UserPlus,
   Users,
 } from "lucide-react";
 
+import { useAuth } from "@/components/providers/auth-provider";
 import { allBasketballSessions } from "@/data/basketball-sessions-w3-w4";
 import {
   computePlayerAttendanceStats,
@@ -24,6 +26,7 @@ import {
   ROSTER_DIVISIONS,
   saveAttendanceRecord,
   savePlayers,
+  submitAttendanceReportToBackend,
   syncAttendanceToBackend,
   syncPlayerToBackend,
   type AttendanceStatus,
@@ -34,6 +37,7 @@ import {
 import { cn } from "@/lib/utils";
 
 export default function RosterAndAttendancePage() {
+  const { token } = useAuth();
   const [players, setPlayers] = useState<PlayerRecord[]>([]);
   const [records, setRecords] = useState<SessionAttendanceRecord[]>([]);
   const [selectedDivision, setSelectedDivision] =
@@ -44,6 +48,12 @@ export default function RosterAndAttendancePage() {
   const [newCategories, setNewCategories] = useState<RosterDivision[]>([
     "U12 (A)",
   ]);
+  const [readinessRating, setReadinessRating] = useState<
+    "High Energy" | "Normal" | "Fatigued — Adapted"
+  >("High Energy");
+  const [reportNotes, setReportNotes] = useState("");
+  const [isSubmittingReport, setIsSubmittingReport] = useState(false);
+  const [submitFeedback, setSubmitFeedback] = useState<string | null>(null);
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
 
   useEffect(() => {
@@ -73,6 +83,7 @@ export default function RosterAndAttendancePage() {
   function handleSelectDivision(div: RosterDivision) {
     setSelectedDivision(div);
     setNewCategories([div]);
+    setSubmitFeedback(null);
   }
 
   const activeSession = useMemo(() => {
@@ -108,16 +119,22 @@ export default function RosterAndAttendancePage() {
     return map;
   }, [records, activeSessionKey, players, selectedDivision]);
 
-  function persistAttendance(nextStatuses: Record<string, AttendanceStatus>) {
-    const record: SessionAttendanceRecord = {
+  function buildCurrentAttendanceRecord(
+    statuses: Record<string, AttendanceStatus>
+  ): SessionAttendanceRecord {
+    return {
       id: activeSessionKey,
       sessionKey: activeSessionKey,
       dateLabel: activeSession?.dateLabel ?? "Practice Session",
       ageGroup: selectedDivision,
       sessionTitle: activeSession?.title ?? `${selectedDivision} Practice`,
-      statuses: nextStatuses,
+      statuses,
       updatedAt: new Date().toISOString(),
     };
+  }
+
+  function persistAttendance(nextStatuses: Record<string, AttendanceStatus>) {
+    const record = buildCurrentAttendanceRecord(nextStatuses);
     const updated = saveAttendanceRecord(record);
     setRecords(updated);
     void syncAttendanceToBackend(record);
@@ -202,6 +219,45 @@ export default function RosterAndAttendancePage() {
     void deletePlayerFromBackend(playerId);
   }
 
+  async function handleSubmitAttendanceReport() {
+    setIsSubmittingReport(true);
+    setSubmitFeedback(null);
+
+    const attendanceRecord = buildCurrentAttendanceRecord(currentStatuses);
+    const updated = saveAttendanceRecord(attendanceRecord);
+    setRecords(updated);
+    await syncAttendanceToBackend(attendanceRecord);
+
+    const allCategoryPlayers = players.filter((p) =>
+      p.categories.includes(selectedDivision)
+    );
+    const presentNames = allCategoryPlayers
+      .filter((p) => (currentStatuses[p.id] ?? "present") === "present")
+      .map((p) => p.name);
+    const absentNames = allCategoryPlayers
+      .filter((p) => currentStatuses[p.id] === "absent")
+      .map((p) => p.name);
+
+    const result = await submitAttendanceReportToBackend({
+      ageGroup: selectedDivision,
+      sessionTitle: activeSession?.title ?? `${selectedDivision} Practice`,
+      dateLabel: activeSession?.dateLabel ?? "Practice Session",
+      presentNames,
+      absentNames,
+      readinessRating,
+      extraNotes: reportNotes,
+      token,
+    });
+
+    setIsSubmittingReport(false);
+    setReportNotes("");
+    setSubmitFeedback(
+      result.storage === "supabase"
+        ? `Submitted ${selectedDivision} report (${presentNames.length}/${allCategoryPlayers.length} present) to Supabase.`
+        : `Saved ${selectedDivision} report (${presentNames.length}/${allCategoryPlayers.length} present).`
+    );
+  }
+
   const summaryCounts = useMemo(() => {
     let present = 0;
     let absent = 0;
@@ -226,7 +282,8 @@ export default function RosterAndAttendancePage() {
             Roster &amp; Attendance
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Tap Present to check off players for the selected practice session.
+            Tap Present to check off players for the selected practice session,
+            then submit the category report at the bottom.
           </p>
         </div>
 
@@ -441,6 +498,75 @@ export default function RosterAndAttendancePage() {
               );
             })}
           </div>
+
+          {/* Bottom Submit Bar */}
+          <div className="space-y-3 rounded-xl border border-primary/25 bg-muted/30 p-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <div className="space-y-1 sm:w-48">
+                <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                  Group Readiness
+                </label>
+                <select
+                  value={readinessRating}
+                  onChange={(e) =>
+                    setReadinessRating(
+                      e.target.value as
+                        | "High Energy"
+                        | "Normal"
+                        | "Fatigued — Adapted"
+                    )
+                  }
+                  className="h-9 w-full rounded-xl border bg-background px-2.5 text-xs font-semibold outline-none focus:border-primary"
+                >
+                  <option value="High Energy">High Energy</option>
+                  <option value="Normal">Normal</option>
+                  <option value="Fatigued — Adapted">Fatigued — Adapted</option>
+                </select>
+              </div>
+
+              <div className="min-w-0 flex-1 space-y-1">
+                <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                  Optional Session Note
+                </label>
+                <input
+                  type="text"
+                  placeholder={`Quick note for ${selectedDivision} report...`}
+                  value={reportNotes}
+                  onChange={(e) => setReportNotes(e.target.value)}
+                  className="h-9 w-full rounded-xl border bg-background px-3 text-xs outline-none focus:border-primary"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+              <p className="text-xs text-muted-foreground">
+                Category:{" "}
+                <span className="font-bold text-foreground">
+                  {selectedDivision}
+                </span>{" "}
+                &bull; {summaryCounts.present} present, {summaryCounts.absent}{" "}
+                absent
+              </p>
+
+              <button
+                type="button"
+                disabled={isSubmittingReport}
+                onClick={() => void handleSubmitAttendanceReport()}
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-xs transition hover:bg-orange-400 disabled:opacity-60"
+              >
+                <Send className="h-4 w-4" />
+                {isSubmittingReport
+                  ? "Submitting..."
+                  : `Submit ${selectedDivision} Report`}
+              </button>
+            </div>
+
+            {submitFeedback && (
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                <span>{submitFeedback}</span>
+              </div>
+            )}
+          </div>
         </section>
 
         {/* Add New Player Card */}
@@ -507,3 +633,5 @@ export default function RosterAndAttendancePage() {
     </div>
   );
 }
+
+

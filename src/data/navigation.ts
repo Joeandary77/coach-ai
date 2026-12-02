@@ -88,14 +88,6 @@ export const navigationItems: NavigationItem[] = [
     group: "admin",
   },
   {
-    title: "Session Reports",
-    shortTitle: "Reports",
-    description: "Post-practice logs, checklists, and player notes",
-    href: "/reports",
-    icon: ClipboardList,
-    group: "admin",
-  },
-  {
     title: "Settings",
     shortTitle: "Settings",
     description: "Academy preferences and account configuration",
