@@ -1,5 +1,4 @@
-
-"use client";
+﻿"use client";
 
 import {
   CalendarDays,
@@ -54,22 +53,22 @@ export function WeekSelector({
               key={week}
               type="button"
               aria-pressed={selected}
-              initial={{ opacity: 0, y: 8 }}
+              initial={false}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: index * 0.05 }}
+              transition={{ delay: index * 0.04 }}
               whileTap={{ scale: 0.98 }}
               onClick={() => onWeekChange(week)}
               className={cn(
-                "flex flex-col rounded-2xl border-2 bg-card p-4 text-left shadow-sm transition-colors",
+                "group flex flex-col rounded-2xl border-2 bg-card p-4 text-left shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md",
                 selected
-                  ? "border-primary bg-primary/5"
+                  ? "border-primary bg-primary/5 shadow-sm"
                   : "border-border hover:border-primary/40"
               )}
             >
               <div className="flex w-full items-center justify-between">
                 <div
                   className={cn(
-                    "flex h-10 w-10 items-center justify-center rounded-xl",
+                    "flex h-10 w-10 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105",
                     selected
                       ? "bg-primary/15 text-primary"
                       : "bg-muted text-muted-foreground"
@@ -99,7 +98,7 @@ export function WeekSelector({
               </h3>
 
               <div className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
-                <CalendarDays className="h-3.5 w-3.5" />
+                <CalendarDays className="h-3.5 w-3.5 text-primary/70" />
                 Saturday
               </div>
             </motion.button>

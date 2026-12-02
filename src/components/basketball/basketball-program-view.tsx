@@ -17,10 +17,12 @@ import {
   Package,
   Play,
   ShieldCheck,
+  Sparkles,
   Target,
   Users,
 } from "lucide-react";
 
+import { openCoachAIPopup } from "@/components/layout/floating-ai-coach";
 import {
   basketballAgeGroups,
   basketballProgramConfig,
@@ -217,9 +219,9 @@ export function BasketballProgramView() {
   };
 
   return (
-    <div className="mx-auto max-w-400 space-y-6">
+    <div className="mx-auto max-w-6xl space-y-6">
       {/* Header Banner */}
-      <section className="relative overflow-hidden rounded-2xl border bg-[#14213D] p-6 text-white shadow-sm sm:p-8">
+      <section className="relative overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-[#14213D] via-[#19294B] to-[#0F172A] p-6 text-white shadow-lg shadow-[#14213D]/15 sm:p-8">
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
           <div className="max-w-2xl space-y-2">
             <div className="inline-flex items-center gap-2 rounded-full border border-orange-400/30 bg-orange-500/20 px-3 py-1 text-xs font-semibold text-orange-300">
@@ -265,7 +267,7 @@ export function BasketballProgramView() {
           <button
             type="button"
             onClick={() => setShowCoachRules((prev) => !prev)}
-            className="flex w-full items-center justify-between text-left text-sm font-semibold text-orange-300 hover:text-orange-200"
+            className="flex w-full items-center justify-between text-left text-sm font-semibold text-orange-300 transition hover:text-orange-200"
           >
             <span className="inline-flex items-center gap-2">
               <ShieldCheck className="h-4 w-4" />
@@ -307,7 +309,7 @@ export function BasketballProgramView() {
           <button
             type="button"
             onClick={() => setActiveTab("sessions")}
-            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition ${
+            className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition active:scale-[0.98] ${
               activeTab === "sessions"
                 ? "bg-primary text-primary-foreground shadow-xs"
                 : "text-muted-foreground hover:text-foreground"
@@ -320,7 +322,7 @@ export function BasketballProgramView() {
           <button
             type="button"
             onClick={() => setActiveTab("checklists")}
-            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition ${
+            className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition active:scale-[0.98] ${
               activeTab === "checklists"
                 ? "bg-primary text-primary-foreground shadow-xs"
                 : "text-muted-foreground hover:text-foreground"
@@ -333,7 +335,7 @@ export function BasketballProgramView() {
 
         <Link
           href="/exercise-library"
-          className="inline-flex items-center gap-2 rounded-xl border bg-card px-4 py-2.5 text-sm font-semibold shadow-xs transition hover:border-primary/40 hover:text-primary"
+          className="inline-flex min-h-10 items-center gap-2 rounded-xl border bg-card px-4 py-2 text-sm font-semibold shadow-xs transition hover:-translate-y-0.5 hover:border-primary/40 hover:text-primary active:scale-[0.98]"
         >
           <span>Browse All Basketball Drills</span>
         </Link>
@@ -355,10 +357,10 @@ export function BasketballProgramView() {
                     key={weekItem.week}
                     type="button"
                     onClick={() => setSelectedWeek(weekItem.week)}
-                    className={`rounded-2xl border p-4 text-left transition ${
+                    className={`rounded-2xl border p-4 text-left transition-all duration-200 active:scale-[0.99] ${
                       isSelected
-                        ? "border-primary bg-primary/10 ring-1 ring-primary"
-                        : "bg-card hover:border-primary/40"
+                        ? "border-primary bg-primary/10 shadow-sm ring-1 ring-primary"
+                        : "bg-card shadow-2xs hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-sm"
                     }`}
                   >
                     <div className="flex items-center justify-between text-xs font-semibold">
@@ -381,25 +383,25 @@ export function BasketballProgramView() {
             </div>
           </section>
 
-          {/* Age Group Filter Pills */}
+          {/* Age Group Filter Pills (Horizontal scroll on mobile, wrap on sm+) */}
           <section className="space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-bold tracking-tight sm:text-lg">
                 Filter by Age Group
               </h2>
-              <span className="text-xs text-muted-foreground">
+              <span className="text-xs font-medium text-muted-foreground">
                 Showing {filteredSessions.length} session
                 {filteredSessions.length === 1 ? "" : "s"}
               </span>
             </div>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="-mx-1 flex flex-nowrap gap-2 overflow-x-auto px-1 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
               <button
                 type="button"
                 onClick={() => setSelectedGroup("ALL")}
-                className={`rounded-xl border px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${
+                className={`min-h-10 shrink-0 rounded-xl border px-3.5 py-2 text-xs font-semibold transition active:scale-[0.98] sm:text-sm ${
                   selectedGroup === "ALL"
-                    ? "border-primary bg-primary text-primary-foreground"
+                    ? "border-primary bg-primary text-primary-foreground shadow-2xs"
                     : "bg-card text-foreground hover:border-primary/40"
                 }`}
               >
@@ -413,9 +415,9 @@ export function BasketballProgramView() {
                     key={group.id}
                     type="button"
                     onClick={() => setSelectedGroup(group.id)}
-                    className={`rounded-xl border px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${
+                    className={`min-h-10 shrink-0 rounded-xl border px-3.5 py-2 text-xs font-semibold transition active:scale-[0.98] sm:text-sm ${
                       isActive
-                        ? "border-primary bg-primary text-primary-foreground"
+                        ? "border-primary bg-primary text-primary-foreground shadow-2xs"
                         : "bg-card text-foreground hover:border-primary/40"
                     }`}
                   >
@@ -474,7 +476,7 @@ export function BasketballProgramView() {
               return (
                 <article
                   key={session.id}
-                  className="overflow-hidden rounded-2xl border bg-card shadow-xs transition"
+                  className="overflow-hidden rounded-2xl border bg-card shadow-xs transition-all duration-200 hover:border-primary/30 hover:shadow-sm"
                 >
                   {/* Session Header Row */}
                   <div className="p-4 sm:p-5">
@@ -508,10 +510,25 @@ export function BasketballProgramView() {
                         </p>
                       </div>
 
-                      <div className="flex shrink-0 items-center gap-2">
+                      <div className="flex shrink-0 flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openCoachAIPopup({
+                              ageGroup: session.ageGroup,
+                              week: session.week,
+                              prompt: `Give me 3 coaching progressions or adaptations for "${session.title}" (${session.ageGroup}, Week ${session.week}).`,
+                            })
+                          }
+                          className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2 text-xs font-semibold text-primary transition hover:bg-primary/20 active:scale-[0.98] sm:text-sm"
+                        >
+                          <Sparkles className="h-3.5 w-3.5" />
+                          <span>Ask Coach</span>
+                        </button>
+
                         <Link
                           href={`/live-session?domain=basketball&sessionId=${session.id}`}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2.5 text-xs font-semibold text-primary-foreground shadow-xs transition hover:bg-orange-500 sm:text-sm"
+                          className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground shadow-xs transition hover:bg-orange-500 active:scale-[0.98] sm:text-sm"
                         >
                           <Play className="h-3.5 w-3.5" />
                           <span>Start Live</span>
@@ -520,7 +537,7 @@ export function BasketballProgramView() {
                         <button
                           type="button"
                           onClick={() => toggleSession(session.id)}
-                          className="inline-flex items-center gap-1 rounded-xl border px-3 py-2.5 text-xs font-semibold hover:bg-muted sm:text-sm"
+                          className="inline-flex min-h-10 items-center gap-1 rounded-xl border px-3 py-2 text-xs font-semibold transition hover:bg-muted active:scale-[0.98] sm:text-sm"
                         >
                           <span>{isExpanded ? "Hide Plan" : "View Plan"}</span>
                           {isExpanded ? (
@@ -647,7 +664,7 @@ export function BasketballProgramView() {
                   key={group.id}
                   type="button"
                   onClick={() => setSelectedChecklistId(group.id)}
-                  className={`rounded-xl border px-4 py-2 text-sm font-semibold transition ${
+                  className={`min-h-10 rounded-xl border px-4 py-2 text-sm font-semibold transition active:scale-[0.98] ${
                     selectedChecklistId === group.id
                       ? "border-primary bg-primary text-primary-foreground"
                       : "bg-background hover:border-primary/40"
@@ -710,7 +727,7 @@ export function BasketballProgramView() {
                         onClick={() =>
                           void handleSelectRating(index, skill, "yes")
                         }
-                        className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                        className={`min-h-9 rounded-lg border px-3 py-1.5 text-xs font-semibold transition active:scale-[0.97] ${
                           currentRating === "yes"
                             ? "border-emerald-600 bg-emerald-600 text-white shadow-xs"
                             : "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
@@ -725,7 +742,7 @@ export function BasketballProgramView() {
                         onClick={() =>
                           void handleSelectRating(index, skill, "almost")
                         }
-                        className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                        className={`min-h-9 rounded-lg border px-3 py-1.5 text-xs font-semibold transition active:scale-[0.97] ${
                           currentRating === "almost"
                             ? "border-amber-500 bg-amber-500 text-white shadow-xs"
                             : "border-amber-500/30 bg-amber-500/10 text-amber-700 hover:bg-amber-500/20 dark:text-amber-300"
@@ -740,7 +757,7 @@ export function BasketballProgramView() {
                         onClick={() =>
                           void handleSelectRating(index, skill, "not_yet")
                         }
-                        className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                        className={`min-h-9 rounded-lg border px-3 py-1.5 text-xs font-semibold transition active:scale-[0.97] ${
                           currentRating === "not_yet"
                             ? "border-slate-700 bg-slate-700 text-white shadow-xs dark:border-slate-500 dark:bg-slate-600"
                             : "border-slate-500/30 bg-slate-500/10 text-slate-600 hover:bg-slate-500/20 dark:text-slate-300"

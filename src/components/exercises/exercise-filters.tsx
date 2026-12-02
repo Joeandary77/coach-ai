@@ -1,13 +1,14 @@
-
-"use client";
+﻿"use client";
 
 import {
   Search,
   SlidersHorizontal,
   RotateCcw,
+  Sparkles,
   X,
 } from "lucide-react";
 
+import { openCoachAIPopup } from "@/components/layout/floating-ai-coach";
 import { exercises } from "@/data/exercises";
 import { ageCategories } from "@/data/fitness-program";
 
@@ -34,7 +35,7 @@ const focusOptions =
   getAvailableFocusAreas(exercises);
 
 const selectClassName =
-  "h-11 w-full rounded-xl border border-input bg-background px-3 text-sm outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20";
+  "h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-medium outline-none transition-all focus:border-primary focus:ring-2 focus:ring-primary/20";
 
 export function ExerciseFilters({
   filters,
@@ -58,45 +59,109 @@ export function ExerciseFilters({
     });
   }
 
+  const activeChips: { label: string; onClear: () => void }[] = [];
+  if (filters.category !== "all") {
+    activeChips.push({
+      label: `Group: ${filters.category}`,
+      onClear: () => updateFilter("category", "all"),
+    });
+  }
+  if (filters.focus !== "all") {
+    activeChips.push({
+      label: `Focus: ${filters.focus}`,
+      onClear: () => updateFilter("focus", "all"),
+    });
+  }
+  if (filters.equipment !== "all") {
+    activeChips.push({
+      label:
+        filters.equipment === "none"
+          ? "Equipment: None"
+          : `Equipment: ${filters.equipment}`,
+      onClear: () => updateFilter("equipment", "all"),
+    });
+  }
+  if (filters.difficulty !== "all") {
+    activeChips.push({
+      label: `Level: ${filters.difficulty}`,
+      onClear: () => updateFilter("difficulty", "all"),
+    });
+  }
+
+  const coachPrompt = [
+    "Suggest 3 drills or conditioning exercises",
+    filters.category !== "all" ? `for ${filters.category}` : "for basketball players",
+    filters.focus !== "all" ? `focused on ${filters.focus}` : "",
+    filters.equipment === "none"
+      ? "with no equipment"
+      : filters.equipment !== "all"
+      ? `using ${filters.equipment}`
+      : "",
+    filters.difficulty !== "all" ? `at ${filters.difficulty} level` : "",
+    filters.search.trim() ? `related to "${filters.search.trim()}"` : "",
+  ]
+    .filter(Boolean)
+    .join(" ") + ".";
+
   return (
-    <section className="space-y-5 rounded-2xl border bg-card p-4 shadow-sm md:p-6">
+    <section className="space-y-5 rounded-2xl border bg-card p-4 shadow-sm transition-shadow hover:shadow-md md:p-6">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
             <SlidersHorizontal className="h-5 w-5" />
           </div>
 
           <div>
-            <h2 className="font-bold">
-              Search & Filters
-            </h2>
+            <div className="flex items-center gap-2">
+              <h2 className="font-bold">
+                Search &amp; Filters
+              </h2>
 
-            <p className="mt-1 text-xs text-muted-foreground">
-              Find exercises that match your needs.
+              {activeCount > 0 && (
+                <span className="rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-semibold text-primary">
+                  {activeCount} active
+                </span>
+              )}
+            </div>
+
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Filter drills by age group, focus area, equipment, or difficulty.
             </p>
           </div>
-
-          {activeCount > 0 && (
-            <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
-              {activeCount} active
-            </span>
-          )}
         </div>
 
-        <button
-          type="button"
-          onClick={resetFilters}
-          className="flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors hover:bg-muted"
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-          Reset Filters
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              openCoachAIPopup({
+                ageGroup:
+                  filters.category !== "all" ? filters.category : undefined,
+                prompt: coachPrompt,
+              })
+            }
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary transition hover:bg-primary/20 active:scale-[0.98]"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>Ask Coach</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={activeCount === 0}
+            onClick={resetFilters}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition hover:bg-muted active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span>Reset</span>
+          </button>
+        </div>
       </div>
 
       {/* Search */}
       <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
+        <Search className="pointer-events-none absolute top-1/2 left-3.5 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
 
         <input
           type="search"
@@ -106,7 +171,7 @@ export function ExerciseFilters({
           onChange={(event) =>
             updateFilter("search", event.target.value)
           }
-          className="h-12 w-full rounded-xl border border-input bg-background pl-11 pr-11 text-sm outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20 [&::-webkit-search-cancel-button]:hidden"
+          className="h-12 w-full rounded-xl border border-input bg-background pr-11 pl-11 text-sm outline-none transition-all focus:border-primary focus:ring-2 focus:ring-primary/20 [&::-webkit-search-cancel-button]:hidden"
         />
 
         {filters.search && (
@@ -114,7 +179,7 @@ export function ExerciseFilters({
             type="button"
             aria-label="Clear search"
             onClick={() => updateFilter("search", "")}
-            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:bg-muted"
+            className="absolute top-1/2 right-3 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted hover:text-foreground"
           >
             <X className="h-4 w-4" />
           </button>
@@ -238,6 +303,23 @@ export function ExerciseFilters({
           </select>
         </div>
       </div>
+
+      {/* Removable active filter pills */}
+      {activeChips.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 border-t pt-3.5">
+          {activeChips.map((chip) => (
+            <button
+              key={chip.label}
+              type="button"
+              onClick={chip.onClear}
+              className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary transition hover:bg-primary/20 active:scale-[0.98]"
+            >
+              <span>{chip.label}</span>
+              <X className="h-3.5 w-3.5" />
+            </button>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

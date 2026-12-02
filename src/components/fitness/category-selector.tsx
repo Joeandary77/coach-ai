@@ -1,5 +1,4 @@
-
-"use client";
+﻿"use client";
 
 import { Users, CheckCircle2 } from "lucide-react";
 import { motion } from "motion/react";
@@ -23,22 +22,22 @@ const categoryStyles: Record<
 > = {
   U8: {
     icon: "bg-emerald-500/10 text-emerald-500",
-    active: "border-emerald-500 bg-emerald-500/5",
+    active: "border-emerald-500 bg-emerald-500/5 shadow-sm",
     text: "text-emerald-500",
   },
   U10: {
     icon: "bg-blue-500/10 text-blue-500",
-    active: "border-blue-500 bg-blue-500/5",
+    active: "border-blue-500 bg-blue-500/5 shadow-sm",
     text: "text-blue-500",
   },
   U12: {
     icon: "bg-orange-500/10 text-orange-500",
-    active: "border-orange-500 bg-orange-500/5",
+    active: "border-orange-500 bg-orange-500/5 shadow-sm",
     text: "text-orange-500",
   },
   U14: {
     icon: "bg-violet-500/10 text-violet-500",
-    active: "border-violet-500 bg-violet-500/5",
+    active: "border-violet-500 bg-violet-500/5 shadow-sm",
     text: "text-violet-500",
   },
 };
@@ -71,15 +70,15 @@ export function CategorySelector({
               key={category.id}
               type="button"
               aria-pressed={selected}
-              initial={{ opacity: 0, y: 8 }}
+              initial={false}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: index * 0.05 }}
+              transition={{ delay: index * 0.04 }}
               whileTap={{ scale: 0.98 }}
               onClick={() =>
                 onCategoryChange(category.id)
               }
               className={cn(
-                "relative rounded-2xl border-2 bg-card p-4 text-left shadow-sm transition-colors",
+                "group relative rounded-2xl border-2 bg-card p-4 text-left shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md",
                 selected
                   ? styles.active
                   : "border-border hover:border-primary/40"
@@ -88,7 +87,7 @@ export function CategorySelector({
               <div className="flex items-start justify-between">
                 <div
                   className={cn(
-                    "flex h-10 w-10 items-center justify-center rounded-xl",
+                    "flex h-10 w-10 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105",
                     styles.icon
                   )}
                 >

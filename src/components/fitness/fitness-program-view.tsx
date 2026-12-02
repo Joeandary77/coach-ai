@@ -1,5 +1,4 @@
-
-"use client";
+﻿"use client";
 
 import {
   useRouter,
@@ -66,7 +65,7 @@ export function FitnessProgramView() {
   }
 
   return (
-    <div className="mx-auto max-w-400 space-y-6">
+    <div className="mx-auto max-w-6xl space-y-6">
       <ProgramHeader />
 
       <CategorySelector
@@ -93,7 +92,7 @@ export function FitnessProgramView() {
               session={session}
             />
 
-            <aside className="min-w-0 space-y-5">
+            <aside className="min-w-0 space-y-5 xl:sticky xl:top-24">
               <EquipmentList
                 key={session.id}
                 equipment={session.equipment}
