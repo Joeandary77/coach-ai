@@ -1,7 +1,8 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
@@ -155,18 +156,31 @@ export default function CoachLoginPage() {
   if (coach) {
     return (
       <div className="mx-auto max-w-2xl space-y-6">
-        <div>
-          <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-primary">
-            <ShieldCheck className="h-4 w-4" />
-            <span>Authenticated Academy Staff</span>
+        <div className="relative overflow-hidden rounded-2xl bg-[#14213D] p-6 text-white shadow-sm">
+          <Image
+            src="/images/hero-court.jpg"
+            alt="Academy basketball court"
+            fill
+            sizes="(max-width: 768px) 100vw, 672px"
+            className="object-cover object-[50%_30%] opacity-30"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0F172A]/95 via-[#14213D]/85 to-[#14213D]/65"
+          />
+          <div className="relative z-10">
+            <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-orange-400">
+              <ShieldCheck className="h-4 w-4" />
+              <span>Authenticated Academy Staff</span>
+            </div>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight md:text-3xl">
+              Coach Profile &amp; Division Assignments
+            </h1>
+            <p className="mt-1 text-sm text-slate-200">
+              Your name and role are automatically attached to every session
+              report you log.
+            </p>
           </div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight md:text-3xl">
-            Coach Profile &amp; Division Assignments
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Your name and role are automatically attached to every session
-            report you log.
-          </p>
         </div>
 
         <form
@@ -343,18 +357,31 @@ export default function CoachLoginPage() {
 
   return (
     <div className="mx-auto max-w-lg space-y-6">
-      <div>
-        <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-primary">
-          <UserCircle2 className="h-4 w-4" />
-          <span>Academy Staff Access</span>
+      <div className="relative overflow-hidden rounded-2xl bg-[#14213D] p-6 text-white shadow-sm">
+        <Image
+          src="/images/hero-court.jpg"
+          alt="Academy basketball court"
+          fill
+          sizes="(max-width: 640px) 100vw, 512px"
+          className="object-cover object-[50%_30%] opacity-35"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0F172A]/95 via-[#14213D]/80 to-[#14213D]/60"
+        />
+        <div className="relative z-10">
+          <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-orange-400">
+            <UserCircle2 className="h-4 w-4" />
+            <span>Academy Staff Access</span>
+          </div>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight md:text-3xl">
+            {mode === "login" ? "Coach Sign In" : "Create Coach Account"}
+          </h1>
+          <p className="mt-1.5 text-sm text-slate-200">
+            Sign in with your academy profile to attribute session reports and
+            manage your assigned divisions.
+          </p>
         </div>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight md:text-3xl">
-          {mode === "login" ? "Coach Sign In" : "Create Coach Account"}
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Sign in with your academy profile to attribute session reports and
-          manage your assigned divisions.
-        </p>
       </div>
 
       {/* Mode Switcher */}

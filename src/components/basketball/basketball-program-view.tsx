@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import {
   BookOpenCheck,
@@ -222,7 +223,18 @@ export function BasketballProgramView() {
     <div className="mx-auto max-w-6xl space-y-6">
       {/* Header Banner */}
       <section className="relative overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-[#14213D] via-[#19294B] to-[#0F172A] p-6 text-white shadow-lg shadow-[#14213D]/15 sm:p-8">
-        <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
+        <Image
+          src="/images/hero-court.jpg"
+          alt="Academy basketball court"
+          fill
+          sizes="(max-width: 1152px) 100vw, 1152px"
+          className="object-cover object-[50%_30%] opacity-25"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0F172A]/95 via-[#14213D]/85 to-[#14213D]/70"
+        />
+        <div className="relative z-10 flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
           <div className="max-w-2xl space-y-2">
             <div className="inline-flex items-center gap-2 rounded-full border border-orange-400/30 bg-orange-500/20 px-3 py-1 text-xs font-semibold text-orange-300">
               <Trophy className="h-3.5 w-3.5" />
@@ -262,6 +274,7 @@ export function BasketballProgramView() {
           </div>
         </div>
 
+<div className="relative z-10">
         {/* Collapsible 4 Coach Rules Bar */}
         <div className="mt-6 border-t border-white/10 pt-4">
           <button
@@ -300,6 +313,7 @@ export function BasketballProgramView() {
               ))}
             </div>
           )}
+        </div>
         </div>
       </section>
 
@@ -787,3 +801,5 @@ export function BasketballProgramView() {
     </div>
   );
 }
+
+
