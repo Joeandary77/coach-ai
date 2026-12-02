@@ -3,8 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  CheckCircle2,
-  Clock,
+  Check,
   Play,
   Plus,
   Search,
@@ -12,7 +11,6 @@ import {
   UserCheck,
   UserPlus,
   Users,
-  XCircle,
 } from "lucide-react";
 
 import { allBasketballSessions } from "@/data/basketball-sessions-w3-w4";
@@ -92,13 +90,18 @@ export default function RosterAndAttendancePage() {
     for (const p of players.filter((pl) =>
       pl.categories.includes(selectedDivision)
     )) {
-      map[p.id] = existing?.statuses[p.id] ?? "present";
+      const saved = existing?.statuses[p.id];
+      map[p.id] = saved === "absent" ? "absent" : "present";
     }
     return map;
   }, [records, activeSessionKey, players, selectedDivision]);
 
-  function handleSetPlayerStatus(playerId: string, status: AttendanceStatus) {
-    const nextStatuses = { ...currentStatuses, [playerId]: status };
+  function handleTogglePresent(playerId: string) {
+    const current = currentStatuses[playerId] ?? "present";
+    const nextStatus: AttendanceStatus =
+      current === "present" ? "absent" : "present";
+    const nextStatuses = { ...currentStatuses, [playerId]: nextStatus };
+
     const updated = saveAttendanceRecord({
       id: activeSessionKey,
       sessionKey: activeSessionKey,
@@ -109,8 +112,8 @@ export default function RosterAndAttendancePage() {
       updatedAt: new Date().toISOString(),
     });
     setRecords(updated);
-    setSavedBanner("Attendance saved");
-    setTimeout(() => setSavedBanner(null), 2000);
+    setSavedBanner("Saved");
+    setTimeout(() => setSavedBanner(null), 1500);
   }
 
   function handleMarkAll(status: AttendanceStatus) {
@@ -128,8 +131,8 @@ export default function RosterAndAttendancePage() {
       updatedAt: new Date().toISOString(),
     });
     setRecords(updated);
-    setSavedBanner(`Marked all ${divisionPlayers.length} players ${status}`);
-    setTimeout(() => setSavedBanner(null), 2000);
+    setSavedBanner(`All ${status}`);
+    setTimeout(() => setSavedBanner(null), 1500);
   }
 
   function toggleNewPlayerCategory(category: RosterDivision) {
@@ -187,15 +190,13 @@ export default function RosterAndAttendancePage() {
 
   const summaryCounts = useMemo(() => {
     let present = 0;
-    let late = 0;
     let absent = 0;
     for (const p of divisionPlayers) {
       const st = currentStatuses[p.id] ?? "present";
       if (st === "present") present++;
-      else if (st === "late") late++;
       else absent++;
     }
-    return { present, late, absent, total: divisionPlayers.length };
+    return { present, absent, total: divisionPlayers.length };
   }, [divisionPlayers, currentStatuses]);
 
   return (
@@ -211,8 +212,7 @@ export default function RosterAndAttendancePage() {
             Roster &amp; Attendance
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Manage players across one or more categories and track session
-            attendance.
+            Tap Present to check off players for the selected practice session.
           </p>
         </div>
 
@@ -228,7 +228,7 @@ export default function RosterAndAttendancePage() {
                 type="button"
                 onClick={() => handleSelectDivision(div)}
                 className={cn(
-                  "rounded-xl border px-3.5 py-2 text-xs font-bold transition",
+                  "rounded-xl border px-3 py-2 text-xs font-bold transition",
                   active
                     ? "border-primary bg-primary text-primary-foreground shadow-xs"
                     : "bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground"
@@ -243,15 +243,15 @@ export default function RosterAndAttendancePage() {
 
       {/* Session Roll-Call Selector & KPI Bar */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="flex flex-col justify-between gap-3 rounded-2xl border bg-card p-5 shadow-xs sm:flex-row sm:items-center lg:col-span-7">
-          <div className="space-y-1">
+        <div className="flex flex-col justify-between gap-3 rounded-2xl border bg-card p-5 shadow-xs sm:flex-row sm:items-center lg:col-span-8">
+          <div className="min-w-0 flex-1 space-y-1">
             <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
               Active Roll-Call Session
             </label>
             <select
               value={selectedSessionId}
               onChange={(e) => setSelectedSessionId(e.target.value)}
-              className="h-10 w-full rounded-xl border bg-background px-3 text-sm font-semibold outline-none focus:border-primary sm:w-80"
+              className="h-10 w-full rounded-xl border bg-background px-3 text-sm font-semibold outline-none focus:border-primary"
             >
               {divisionSessions.map((sess) => (
                 <option key={sess.id} value={sess.id}>
@@ -283,8 +283,8 @@ export default function RosterAndAttendancePage() {
           </div>
         </div>
 
-        {/* Attendance Counters */}
-        <div className="grid grid-cols-3 gap-3 rounded-2xl border bg-card p-4 shadow-xs lg:col-span-5">
+        {/* Present / Absent Counters */}
+        <div className="grid grid-cols-2 gap-3 rounded-2xl border bg-card p-4 shadow-xs lg:col-span-4">
           <div className="rounded-xl bg-emerald-500/10 p-3 text-center">
             <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
               Present
@@ -293,29 +293,21 @@ export default function RosterAndAttendancePage() {
               {summaryCounts.present}
             </p>
           </div>
-          <div className="rounded-xl bg-amber-500/10 p-3 text-center">
-            <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
-              Late
-            </p>
-            <p className="mt-1 text-2xl font-bold text-amber-600 dark:text-amber-400">
-              {summaryCounts.late}
-            </p>
-          </div>
-          <div className="rounded-xl bg-rose-500/10 p-3 text-center">
-            <p className="text-xs font-semibold text-rose-700 dark:text-rose-300">
+          <div className="rounded-xl bg-muted/60 p-3 text-center">
+            <p className="text-xs font-semibold text-muted-foreground">
               Absent
             </p>
-            <p className="mt-1 text-2xl font-bold text-rose-600 dark:text-rose-400">
+            <p className="mt-1 text-2xl font-bold text-foreground">
               {summaryCounts.absent}
             </p>
           </div>
         </div>
       </div>
 
-      {/* Main Content: Player Table + Add Player Form */}
+      {/* Main Content: Responsive Player List + Add Player Form */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        {/* Roster & Attendance Table */}
-        <section className="space-y-4 rounded-2xl border bg-card p-5 shadow-xs xl:col-span-8">
+        {/* Roster & Attendance List (No horizontal scroll on mobile) */}
+        <section className="space-y-4 rounded-2xl border bg-card p-4 shadow-xs sm:p-5 xl:col-span-8">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div className="flex items-center gap-2">
               <h2 className="text-base font-bold">
@@ -340,135 +332,100 @@ export default function RosterAndAttendancePage() {
             </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  <th className="py-2.5 pr-3">Name</th>
-                  <th className="py-2.5 pr-3">Categories</th>
-                  <th className="py-2.5 pr-3">Attendance</th>
-                  <th className="py-2.5 pr-3 text-right">Roll Call</th>
-                  <th className="py-2.5 text-right">Remove</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {divisionPlayers.map((player) => {
-                  const status = currentStatuses[player.id] ?? "present";
-                  const stats = computePlayerAttendanceStats(
-                    player.id,
-                    player.categories,
-                    records
-                  );
+          <div className="space-y-2.5">
+            {divisionPlayers.map((player) => {
+              const isPresent = (currentStatuses[player.id] ?? "present") === "present";
+              const stats = computePlayerAttendanceStats(
+                player.id,
+                player.categories,
+                records
+              );
 
-                  return (
-                    <tr key={player.id} className="hover:bg-muted/30">
-                      <td className="py-3 pr-3 font-semibold">{player.name}</td>
-                      <td className="py-3 pr-3">
-                        <div className="flex flex-wrap gap-1">
-                          {ROSTER_DIVISIONS.map((cat) => {
-                            const assigned = player.categories.includes(cat);
-                            return (
-                              <button
-                                key={cat}
-                                type="button"
-                                title={
-                                  assigned
-                                    ? `Remove ${cat}`
-                                    : `Add ${cat} to ${player.name}`
-                                }
-                                onClick={() =>
-                                  handleToggleExistingPlayerCategory(
-                                    player.id,
-                                    cat
-                                  )
-                                }
-                                className={cn(
-                                  "rounded-md border px-2 py-0.5 text-[11px] font-semibold transition",
-                                  assigned
-                                    ? "border-primary/40 bg-primary/15 text-primary"
-                                    : "border-transparent bg-muted/40 text-muted-foreground/60 hover:border-border hover:text-foreground"
-                                )}
-                              >
-                                {cat}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </td>
-                      <td className="py-3 pr-3">
-                        <span className="inline-flex items-center rounded-md bg-muted px-2 py-0.5 text-xs font-bold">
-                          {stats.rate}%
-                          {stats.total > 0 && (
-                            <span className="ml-1 font-normal text-muted-foreground">
-                              ({stats.attended}/{stats.total})
-                            </span>
-                          )}
-                        </span>
-                      </td>
-                      <td className="py-3 pr-3 text-right">
-                        <div className="inline-flex rounded-xl border bg-background p-0.5">
+              return (
+                <div
+                  key={player.id}
+                  className={cn(
+                    "flex items-center justify-between gap-3 rounded-xl border p-3 transition-colors",
+                    isPresent
+                      ? "border-emerald-500/30 bg-emerald-500/5"
+                      : "bg-background/60"
+                  )}
+                >
+                  {/* Left: Name, attendance rate & category chips */}
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="truncate text-sm font-bold">
+                        {player.name}
+                      </span>
+                      <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                        {stats.rate}%
+                        {stats.total > 0 && ` (${stats.attended}/${stats.total})`}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1">
+                      {ROSTER_DIVISIONS.map((cat) => {
+                        const assigned = player.categories.includes(cat);
+                        return (
                           <button
+                            key={cat}
                             type="button"
                             onClick={() =>
-                              handleSetPlayerStatus(player.id, "present")
+                              handleToggleExistingPlayerCategory(player.id, cat)
                             }
                             className={cn(
-                              "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition",
-                              status === "present"
-                                ? "bg-emerald-600 text-white"
-                                : "text-muted-foreground hover:text-foreground"
+                              "rounded-md border px-2 py-0.5 text-[11px] font-semibold transition",
+                              assigned
+                                ? "border-primary/40 bg-primary/15 text-primary"
+                                : "border-transparent bg-muted/40 text-muted-foreground/60 hover:border-border hover:text-foreground"
                             )}
                           >
-                            <CheckCircle2 className="h-3 w-3" />
-                            Present
+                            {cat}
                           </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleSetPlayerStatus(player.id, "late")
-                            }
-                            className={cn(
-                              "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition",
-                              status === "late"
-                                ? "bg-amber-500 text-white"
-                                : "text-muted-foreground hover:text-foreground"
-                            )}
-                          >
-                            <Clock className="h-3 w-3" />
-                            Late
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleSetPlayerStatus(player.id, "absent")
-                            }
-                            className={cn(
-                              "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition",
-                              status === "absent"
-                                ? "bg-rose-600 text-white"
-                                : "text-muted-foreground hover:text-foreground"
-                            )}
-                          >
-                            <XCircle className="h-3 w-3" />
-                            Absent
-                          </button>
-                        </div>
-                      </td>
-                      <td className="py-3 text-right">
-                        <button
-                          type="button"
-                          aria-label={`Remove ${player.name}`}
-                          onClick={() => handleRemovePlayer(player.id)}
-                          className="rounded-lg p-1.5 text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Right: Single Present Checkbox Toggle + Remove */}
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={isPresent}
+                      onClick={() => handleTogglePresent(player.id)}
+                      className={cn(
+                        "inline-flex h-10 items-center gap-2 rounded-xl border px-3 text-xs font-bold transition",
+                        isPresent
+                          ? "border-emerald-600 bg-emerald-600 text-white shadow-xs"
+                          : "border-border bg-background text-muted-foreground hover:border-emerald-500/50 hover:text-foreground"
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "flex h-4 w-4 items-center justify-center rounded border",
+                          isPresent
+                            ? "border-white bg-white text-emerald-600"
+                            : "border-muted-foreground/50"
+                        )}
+                      >
+                        {isPresent && <Check className="h-3 w-3 stroke-[3]" />}
+                      </span>
+                      <span>Present</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      aria-label={`Remove ${player.name}`}
+                      onClick={() => handleRemovePlayer(player.id)}
+                      className="rounded-lg p-2 text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </section>
 
@@ -479,8 +436,7 @@ export default function RosterAndAttendancePage() {
             <h2>Add Player</h2>
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
-            Enter a player name and select one or more categories. You can also
-            toggle categories directly in the table at any time.
+            Enter a player name and select one or more categories.
           </p>
 
           <form onSubmit={handleAddPlayer} className="mt-4 space-y-4">

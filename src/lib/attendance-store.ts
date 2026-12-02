@@ -1,6 +1,6 @@
 ﻿export type RosterDivision = "U8" | "U10" | "U12 (B)" | "U12 (A)" | "U14-16";
 
-export type AttendanceStatus = "present" | "late" | "absent";
+export type AttendanceStatus = "present" | "absent";
 
 export interface PlayerRecord {
   id: string;
@@ -111,8 +111,7 @@ export function computePlayerAttendanceStats(
   }
   let attended = 0;
   for (const rec of relevantRecords) {
-    const status = rec.statuses[playerId];
-    if (status === "present" || status === "late") {
+    if (rec.statuses[playerId] === "present") {
       attended += 1;
     }
   }
