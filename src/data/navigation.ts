@@ -4,7 +4,6 @@
   CalendarDays,
   Dumbbell,
   Timer,
-  Sparkles,
   Wand2,
   Calendar,
   ClipboardList,
@@ -29,14 +28,6 @@ export const navigationItems: NavigationItem[] = [
     description: "Today's overview, quick actions, and upcoming sessions",
     href: "/",
     icon: LayoutDashboard,
-    group: "court",
-  },
-  {
-    title: "AI Coach",
-    shortTitle: "AI Coach",
-    description: "Ask for drills, session adjustments, and coaching cues",
-    href: "/ai-coach",
-    icon: Sparkles,
     group: "court",
   },
   {
@@ -106,7 +97,9 @@ export const navigationItems: NavigationItem[] = [
 ];
 
 export const mobileNavigationItems = navigationItems.filter((item) =>
-  ["/", "/ai-coach", "/live-session", "/basketball-program"].includes(item.href)
+  ["/", "/live-session", "/basketball-program", "/session-generator"].includes(
+    item.href
+  )
 );
 
 export const mobileMoreItems = navigationItems.filter(

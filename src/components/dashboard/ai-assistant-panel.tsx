@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import Link from "next/link";
 
 import {
   Sparkles,
@@ -19,6 +18,7 @@ import {
 
 import { motion } from "motion/react";
 import { suggestedPrompts } from "@/data/dashboard";
+import { openCoachAIPopup } from "@/components/layout/floating-ai-coach";
 import { cn } from "@/lib/utils";
 
 const BACKEND_URL_STORAGE_KEY = "coachai_backend_url_v1";
@@ -335,14 +335,15 @@ export function AIAssistantPanel({
           </button>
 
           {!fullPage && (
-            <Link
-              href="/ai-coach"
-              aria-label="Open full AI Coach page"
-              title="Expand assistant"
+            <button
+              type="button"
+              onClick={() => openCoachAIPopup({ ageGroup: selectedGroup })}
+              aria-label="Open AI Coach popup"
+              title="Open AI Coach popup"
               className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
               <Maximize2 className="h-4 w-4" />
-            </Link>
+            </button>
           )}
         </div>
       </div>
@@ -493,3 +494,4 @@ export function AIAssistantPanel({
     </motion.section>
   );
 }
+
