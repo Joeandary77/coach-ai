@@ -115,7 +115,7 @@ export default function CoachLoginPage() {
         assigned_age_groups: selectedGroups,
         specialty,
       });
-      setSuccessMsg("Coach profile updated and synced to MongoDB.");
+      setSuccessMsg("Coach profile updated and synced to Supabase.");
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Could not update profile."
@@ -154,6 +154,8 @@ export default function CoachLoginPage() {
   }
 
   if (coach) {
+    const initial = coach.full_name?.trim()?.[0]?.toUpperCase() || "C";
+
     return (
       <div className="mx-auto max-w-2xl space-y-6">
         <div className="relative overflow-hidden rounded-2xl bg-[#14213D] p-6 text-white shadow-sm">
@@ -166,7 +168,7 @@ export default function CoachLoginPage() {
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0F172A]/95 via-[#14213D]/85 to-[#14213D]/65"
+            className="pointer-events-none absolute inset-0 bg-linear-to-r from-[#0F172A]/95 via-[#14213D]/85 to-[#14213D]/65"
           />
           <div className="relative z-10">
             <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-orange-400">
@@ -187,30 +189,14 @@ export default function CoachLoginPage() {
           onSubmit={(e) => void handleProfileSave(e)}
           className="space-y-5 rounded-2xl border bg-card p-6 shadow-xs"
         >
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b pb-4">
-            <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/15 text-base font-bold text-primary">
-                {coach.full_name
-                  .split(" ")
-                  .map((p) => p[0])
-                  .join("")
-                  .slice(0, 2)
-                  .toUpperCase()}
-              </div>
-              <div>
-                <p className="font-bold">{coach.full_name}</p>
-                <p className="text-xs text-muted-foreground">{coach.email}</p>
-              </div>
+          <div className="flex items-center gap-3 border-b pb-4">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/15 text-base font-bold text-primary">
+              {initial}
             </div>
-
-            <button
-              type="button"
-              onClick={logout}
-              className="inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold text-muted-foreground transition hover:bg-muted hover:text-destructive"
-            >
-              <LogOut className="h-4 w-4" />
-              Sign Out
-            </button>
+            <div>
+              <p className="font-bold">{coach.full_name}</p>
+              <p className="text-xs text-muted-foreground">{coach.email}</p>
+            </div>
           </div>
 
           {errorMsg && (
@@ -314,7 +300,7 @@ export default function CoachLoginPage() {
                 Delete Coach Profile
               </h2>
               <p className="mt-1 text-xs text-muted-foreground">
-                Permanently remove this coach account from MongoDB. Existing
+                Permanently remove this coach account from Supabase. Existing
                 session reports will remain preserved.
               </p>
             </div>
@@ -351,6 +337,18 @@ export default function CoachLoginPage() {
             )}
           </div>
         </div>
+
+        {/* Sign Out below Delete Profile */}
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={logout}
+            className="inline-flex items-center gap-2 rounded-xl border bg-card px-4 py-2 text-xs font-semibold text-muted-foreground transition hover:bg-muted hover:text-foreground"
+          >
+            <LogOut className="h-4 w-4" />
+            Sign Out
+          </button>
+        </div>
       </div>
     );
   }
@@ -367,7 +365,7 @@ export default function CoachLoginPage() {
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0F172A]/95 via-[#14213D]/80 to-[#14213D]/60"
+          className="pointer-events-none absolute inset-0 bg-linear-to-t from-[#0F172A]/95 via-[#14213D]/80 to-[#14213D]/60"
         />
         <div className="relative z-10">
           <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-orange-400">

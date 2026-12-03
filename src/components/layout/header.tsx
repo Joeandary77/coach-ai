@@ -48,14 +48,10 @@ export function Header() {
     );
   });
 
-  const initials = coach
-    ? coach.full_name
-        .split(" ")
-        .map((part) => part[0])
-        .join("")
-        .slice(0, 2)
-        .toUpperCase()
-    : "C";
+  const firstInitial = coach?.full_name?.trim()?.[0]?.toUpperCase() || "C";
+  const profileLabel = coach
+    ? `${coach.full_name} (${coach.role})`
+    : "Manage Coach Profile";
 
   return (
     <>
@@ -106,55 +102,38 @@ export function Header() {
         </div>
 
         {/* Header controls */}
-        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-          {/* Quick Jump trigger (Desktop & Mobile) */}
+        <div className="flex shrink-0 items-center gap-2">
+          {/* Icon-only Quick Jump button */}
           <button
             type="button"
             onClick={() => {
               setQuery("");
               setQuickOpen(true);
             }}
-            aria-label="Quick jump to any page"
-            className="flex items-center gap-2 rounded-xl border bg-background px-2.5 py-2 text-xs text-muted-foreground transition hover:border-primary/40 hover:text-foreground sm:px-3"
+            aria-label="Quick jump (Ctrl+K)"
+            title="Quick jump (Ctrl+K)"
+            className="flex h-9 w-9 items-center justify-center rounded-xl border bg-background text-muted-foreground transition hover:border-primary/40 hover:text-primary sm:h-10 sm:w-10"
           >
-            <Search className="h-4 w-4 text-primary" />
-            <span className="hidden sm:inline">Quick jump...</span>
-            <kbd className="hidden rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground lg:inline">
-              Ctrl K
-            </kbd>
+            <Search className="h-4 w-4" />
           </button>
 
           <ThemeToggle />
 
-          <div className="hidden h-8 w-px bg-border sm:block" />
-
-          {/* Coach profile */}
+          {/* Coach initial badge or Sign In */}
           {coach ? (
             <Link
               href="/login"
-              className="flex items-center gap-2.5 rounded-xl px-1.5 py-1.5 transition hover:bg-muted sm:px-2"
-              title="Manage Coach Profile"
+              aria-label={profileLabel}
+              title={profileLabel}
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-primary/15 text-sm font-bold text-primary transition hover:bg-primary/25 sm:h-10 sm:w-10"
             >
-              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary sm:h-10 sm:w-10 sm:text-sm">
-                {initials}
-              </div>
-
-              <div className="hidden sm:block">
-                <p className="text-sm font-semibold leading-tight">
-                  {coach.full_name}
-                </p>
-
-                <p className="text-xs text-muted-foreground">
-                  {coach.role}
-                  {coach.assigned_age_groups?.length
-                    ? ` - ${coach.assigned_age_groups.join(", ")}`
-                    : ""}
-                </p>
-              </div>
+              {firstInitial}
             </Link>
           ) : (
             <Link
               href="/login"
+              aria-label="Coach Sign In"
+              title="Coach Sign In"
               className="inline-flex items-center gap-2 rounded-xl bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground transition hover:bg-orange-400"
             >
               <LogIn className="h-4 w-4" />
