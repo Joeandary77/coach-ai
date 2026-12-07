@@ -273,18 +273,23 @@ export default function TrainingCalendarPage() {
         <div>
           <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-primary">
             <CalendarIcon className="h-4 w-4" />
-            <span>Academy Master Schedule &bull; Month 1</span>
+            <span>{viewYear === 2026 && viewMonthIndex === 10
+    ? "Academy Master Schedule • Month 1 (Foundations)"
+    : viewYear === 2026 && viewMonthIndex === 11
+    ? "Academy Master Schedule • Month 2 (Skills & Reads)"
+    : `Academy Master Schedule • ${MONTH_NAMES[viewMonthIndex]} ${viewYear}`}</span>
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-3">
             <h1 className="text-2xl font-bold tracking-tight md:text-3xl">
-              <span className="inline-flex items-center gap-2.5">
+              <span className="inline-flex flex-wrap items-center gap-2.5">
       <span>{`${MONTH_NAMES[viewMonthIndex]} ${viewYear}`}</span>
-      <span className="inline-flex items-center gap-1">
+      <span className="inline-flex items-center rounded-xl border bg-background p-0.5 shadow-2xs">
         <button
           type="button"
           onClick={handlePrevMonth}
           aria-label="Previous month"
-          className="rounded-lg border bg-background p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground"
+          title="Previous month"
+          className="rounded-lg p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground"
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
@@ -292,7 +297,8 @@ export default function TrainingCalendarPage() {
           type="button"
           onClick={handleNextMonth}
           aria-label="Next month"
-          className="rounded-lg border bg-background p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground"
+          title="Next month"
+          className="rounded-lg p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground"
         >
           <ChevronRight className="h-4 w-4" />
         </button>
@@ -553,7 +559,13 @@ export default function TrainingCalendarPage() {
                   : selectedCell.weekdayName}
               </p>
               <h2 className="mt-0.5 text-xl font-bold">
-                November {selectedCell.dayOfMonth}, 2026
+                {(() => {
+    const [yStr, mStr, dStr] = selectedCell.dateKey.split("-");
+    const y = Number(yStr) || viewYear;
+    const mIdx = Math.max(0, Math.min(11, (Number(mStr) || 1) - 1));
+    const d = Number(dStr) || selectedCell.dayOfMonth;
+    return `${MONTH_NAMES[mIdx]} ${d}, ${y}`;
+  })()}
               </h2>
               <p className="mt-0.5 text-xs text-muted-foreground">
                 {selectedCell.weekdayName === "Saturday"
