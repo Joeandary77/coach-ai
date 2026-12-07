@@ -285,7 +285,7 @@ export default function SettingsPage() {
       <section className="space-y-4 rounded-2xl border bg-card p-6 shadow-xs">
         <div className="flex items-center gap-2 text-base font-bold">
           <ShieldCheck className="h-5 w-5 text-primary" />
-          <h2>Academy Coaching Rules &amp; On-Court Defaults</h2>
+          <h2>Live Session Preferences</h2>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <button
