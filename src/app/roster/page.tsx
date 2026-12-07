@@ -10,6 +10,8 @@ import {
   Plus,
   Search,
   Send,
+  Pencil,
+
   Trash2,
   UserCheck,
   UserPlus,
@@ -66,6 +68,10 @@ export default function RosterAndAttendancePage() {
   const [deletingReportId, setDeletingReportId] = useState<string | null>(null);
   const [submitFeedback, setSubmitFeedback] = useState<string | null>(null);
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
+  const [editingPlayerId, setEditingPlayerId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editCategories, setEditCategories] = useState<RosterDivision[]>([]);
+  const [editNotes, setEditNotes] = useState("");
 
   useEffect(() => {
     setPlayers(loadPlayers());
@@ -233,6 +239,67 @@ export default function RosterAndAttendancePage() {
     savePlayers(next);
     void deletePlayerFromBackend(playerId);
   }
+
+  function openEditPlayer(player: PlayerRecord) {
+    setEditingPlayerId(player.id);
+    setEditName(player.name);
+    setEditCategories(
+      player.categories.length > 0 ? player.categories : [selectedDivision]
+    );
+    setEditNotes(player.notes ?? "");
+  }
+
+  function closeEditPlayer() {
+    setEditingPlayerId(null);
+    setEditName("");
+    setEditCategories([]);
+    setEditNotes("");
+  }
+
+  function toggleEditPlayerCategory(category: RosterDivision) {
+    setEditCategories((prev) => {
+      if (prev.includes(category)) {
+        if (prev.length === 1) return prev;
+        return prev.filter((c) => c !== category);
+      }
+      return [...prev, category];
+    });
+  }
+
+  function handleSaveEditedPlayer(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingPlayerId) return;
+    const trimmedName = editName.trim();
+    if (!trimmedName) return;
+
+    const assignedCategories: RosterDivision[] =
+      editCategories.length > 0 ? editCategories : [selectedDivision];
+    const trimmedNotes = editNotes.trim();
+
+    let updatedPlayer: PlayerRecord | null = null;
+    const next = players.map((player) => {
+      if (player.id !== editingPlayerId) return player;
+      updatedPlayer = {
+        ...player,
+        name: trimmedName,
+        categories: assignedCategories,
+        notes: trimmedNotes ? trimmedNotes : undefined,
+      };
+      return updatedPlayer;
+    });
+
+    setPlayers(next);
+    savePlayers(next);
+    if (updatedPlayer) {
+      void syncPlayerToBackend(updatedPlayer);
+      setSavedBanner(`Updated "${trimmedName}" (${assignedCategories.join(", ")}).`);
+      if (!assignedCategories.includes(selectedDivision)) {
+        setSelectedDivision(assignedCategories[0]);
+      }
+    }
+    closeEditPlayer();
+  }
+
 
   async function handleSubmitAttendanceReport() {
     setIsSubmittingReport(true);
@@ -554,7 +621,7 @@ export default function RosterAndAttendancePage() {
             >
               {divisionSessions.map((sess) => (
                 <option key={sess.id} value={sess.id}>
-                  W{sess.week} &bull; {sess.dateLabel} — {sess.title}
+                  {sess.dateLabel} — {selectedDivision}
                 </option>
               ))}
             </select>
@@ -713,6 +780,14 @@ export default function RosterAndAttendancePage() {
                       <span>Present</span>
                     </button>
 
+                    <button
+                      type="button"
+                      aria-label={`Edit ${player.name}`}
+                      onClick={() => openEditPlayer(player)}
+                      className="rounded-lg p-2 text-muted-foreground transition hover:bg-primary/10 hover:text-primary"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
                     <button
                       type="button"
                       aria-label={`Remove ${player.name}`}
@@ -903,9 +978,7 @@ export default function RosterAndAttendancePage() {
                             {report.readinessRating}
                           </span>
                         </div>
-                        <h3 className="mt-1.5 truncate text-sm font-bold">
-                          {report.sessionTitle ?? report.sessionType}
-                        </h3>
+                        <h3 className="mt-1.5 truncate text-sm font-bold">{`${report.dateLabel ?? report.date} — ${report.ageGroup}`}</h3>
                       </div>
 
                       <div className="flex shrink-0 items-center gap-1.5">
@@ -955,7 +1028,107 @@ export default function RosterAndAttendancePage() {
           </div>
         )}
       </section>
+
+      {editingPlayerId && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          onClick={closeEditPlayer}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border bg-card p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-base font-bold">
+                <Pencil className="h-4 w-4 text-primary" />
+                <h2>Edit Player</h2>
+              </div>
+              <button
+                type="button"
+                onClick={closeEditPlayer}
+                className="rounded-lg px-2 py-1 text-xs font-semibold text-muted-foreground transition hover:bg-muted hover:text-foreground"
+              >
+                Cancel
+              </button>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Update player name, category assignment, or coach notes.
+            </p>
+
+            <form onSubmit={handleSaveEditedPlayer} className="mt-4 space-y-4">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-muted-foreground">
+                  Player Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  className="h-10 w-full rounded-xl border bg-background px-3 text-sm outline-none focus:border-primary"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-muted-foreground">
+                  Categories (select 1 or more)
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {ROSTER_DIVISIONS.map((cat) => {
+                    const selected = editCategories.includes(cat);
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => toggleEditPlayerCategory(cat)}
+                        className={cn(
+                          "rounded-xl border px-3 py-1.5 text-xs font-bold transition",
+                          selected
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground"
+                        )}
+                      >
+                        {cat}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-muted-foreground">
+                  Notes (optional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Moved up from U10, left-hand finisher"
+                  value={editNotes}
+                  onChange={(e) => setEditNotes(e.target.value)}
+                  className="h-10 w-full rounded-xl border bg-background px-3 text-sm outline-none focus:border-primary"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={closeEditPlayer}
+                  className="inline-flex h-10 items-center justify-center rounded-xl border bg-background px-4 text-xs font-semibold text-foreground transition hover:bg-muted"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground transition hover:bg-orange-400"
+                >
+                  <Check className="h-4 w-4" />
+                  Save Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }
-
