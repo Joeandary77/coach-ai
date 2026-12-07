@@ -191,7 +191,7 @@ export function BasketballProgramView() {
 
   const activeChecklist = useMemo(
     () =>
-      endOfMonthChecklists.find((c) => c.id === selectedChecklistId) ??
+      endOfMonthChecklists.find((c) => c.groupId === selectedChecklistId) ??
       endOfMonthChecklists[0],
     [selectedChecklistId]
   );
@@ -673,20 +673,23 @@ export function BasketballProgramView() {
             </div>
 
             <div className="mt-4 flex flex-wrap gap-2">
-              {endOfMonthChecklists.map((group) => (
-                <button
-                  key={group.id}
-                  type="button"
-                  onClick={() => setSelectedChecklistId(group.id)}
-                  className={`min-h-10 rounded-xl border px-4 py-2 text-sm font-semibold transition active:scale-[0.98] ${
-                    selectedChecklistId === group.id
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "bg-background hover:border-primary/40"
-                  }`}
-                >
-                  {group.id} Checklist ({group.skills.length} skills)
-                </button>
-              ))}
+              {endOfMonthChecklists.map((group) => {
+    const id = group.groupId as "U8" | "U10" | "U12" | "U14-16";
+    return (
+      <button
+        key={id}
+        type="button"
+        onClick={() => setSelectedChecklistId(id)}
+        className={`min-h-10 rounded-xl border px-4 py-2 text-sm font-semibold transition active:scale-[0.98] ${
+          selectedChecklistId === id
+            ? "border-primary bg-primary text-primary-foreground"
+            : "bg-background hover:border-primary/40"
+        }`}
+      >
+        {id} Checklist ({group.skills.length} skills)
+      </button>
+    );
+  })}
             </div>
           </div>
 

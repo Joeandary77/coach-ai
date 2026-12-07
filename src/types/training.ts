@@ -70,7 +70,8 @@ export interface BasketballWeekOverview {
   week: number;
   dateRange: string;
   theme: string;
-  rationale: string;
+  rationale?: string;
+  focus?: string;
 }
 
 export interface BasketballActivityBlock {
