@@ -987,8 +987,9 @@ export default function RosterAndAttendancePage() {
         </aside>
       </div>
 
-      {/* Submitted Session Reports Cards */}
-      <section className="space-y-4 rounded-2xl border bg-card p-5 shadow-xs">
+      {/* Submitted Session Reports Cards (Coaches Only) */}
+      {canEdit && (
+        <section className="space-y-4 rounded-2xl border bg-card p-5 shadow-xs">
         <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
           <div className="flex items-center gap-2">
             <FileSpreadsheet className="h-5 w-5 text-primary" />
@@ -1080,7 +1081,8 @@ export default function RosterAndAttendancePage() {
             })}
           </div>
         )}
-      </section>
+        </section>
+      )}
 
       {editingPlayerId && (
         <div
