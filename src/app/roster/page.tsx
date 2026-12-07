@@ -12,6 +12,9 @@ import {
   Send,
   Pencil,
 
+  Lock,
+
+
   Trash2,
   UserCheck,
   UserPlus,
@@ -46,7 +49,7 @@ import {
 import { cn } from "@/lib/utils";
 
 export default function RosterAndAttendancePage() {
-  const { token, coach } = useAuth();
+  const { token, coach, canEdit } = useAuth();
   const [players, setPlayers] = useState<PlayerRecord[]>([]);
   const [records, setRecords] = useState<SessionAttendanceRecord[]>([]);
   const [submittedReports, setSubmittedReports] = useState<
@@ -100,6 +103,15 @@ export default function RosterAndAttendancePage() {
       setSelectedSessionId(divisionSessions[0].id);
     }
   }, [divisionSessions]);
+
+  
+  function requireCoachEditAccess(actionLabel = "make changes"): boolean {
+    if (canEdit) return true;
+    setSubmitFeedback(
+      `Sign in as a Head Coach, Assistant Coach, or Fitness Coach to ${actionLabel}.`
+    );
+    return false;
+  }
 
   function handleSelectDivision(div: RosterDivision) {
     setSelectedDivision(div);
@@ -193,6 +205,7 @@ export default function RosterAndAttendancePage() {
     playerId: string,
     category: RosterDivision
   ) {
+    if (!requireCoachEditAccess("change player categories")) return;
     let updatedPlayer: PlayerRecord | null = null;
     const next = players.map((player) => {
       if (player.id !== playerId) return player;
@@ -215,6 +228,7 @@ export default function RosterAndAttendancePage() {
 
   function handleAddPlayer(e: React.FormEvent) {
     e.preventDefault();
+    if (!requireCoachEditAccess("add players")) return;
     const trimmedName = newName.trim();
     if (!trimmedName) return;
 
@@ -234,6 +248,7 @@ export default function RosterAndAttendancePage() {
   }
 
   function handleRemovePlayer(playerId: string) {
+    if (!requireCoachEditAccess("remove players")) return;
     const next = players.filter((p) => p.id !== playerId);
     setPlayers(next);
     savePlayers(next);
@@ -241,6 +256,7 @@ export default function RosterAndAttendancePage() {
   }
 
   function openEditPlayer(player: PlayerRecord) {
+    if (!requireCoachEditAccess("edit players")) return;
     setEditingPlayerId(player.id);
     setEditName(player.name);
     setEditCategories(
@@ -360,6 +376,7 @@ export default function RosterAndAttendancePage() {
   }
 
   async function handleDeleteSubmittedReport(reportId: string) {
+    if (!requireCoachEditAccess("delete attendance reports")) return;
     setDeletingReportId(reportId);
     setSubmitFeedback(null);
     const deletedRemote = await deleteSubmittedReportFromBackend(reportId, token);
@@ -679,6 +696,28 @@ export default function RosterAndAttendancePage() {
               <h2 className="text-base font-bold">
                 {selectedDivision} Players ({divisionPlayers.length})
               </h2>
+
+      {!canEdit && (
+        <div className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm sm:flex-row sm:items-center">
+          <div className="flex items-center gap-2.5">
+            <Lock className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <p className="text-xs font-medium text-foreground">
+              Viewing in read-only mode. Sign in as a{" "}
+              <span className="font-bold">Head Coach</span>,{" "}
+              <span className="font-bold">Assistant Coach</span>, or{" "}
+              <span className="font-bold">Fitness Coach</span> to add, edit, or
+              delete players and submit reports.
+            </p>
+          </div>
+          <Link
+            href="/login"
+            className="inline-flex h-9 shrink-0 items-center justify-center rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground transition hover:bg-orange-400"
+          >
+            Coach Sign In
+          </Link>
+        </div>
+      )}
+
               {savedBanner && (
                 <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
                   {savedBanner}

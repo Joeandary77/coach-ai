@@ -16,6 +16,17 @@ const AUTH_COACH_STORAGE_KEY = "coachai_auth_coach_v1";
 
 export type CoachRole = "Head Coach" | "Assistant Coach" | "Fitness Coach";
 
+export const ALLOWED_EDIT_ROLES: CoachRole[] = [
+  "Head Coach",
+  "Assistant Coach",
+  "Fitness Coach",
+];
+
+export function hasCoachEditPermission(coach: CoachProfile | null): boolean {
+  if (!coach) return false;
+  return ALLOWED_EDIT_ROLES.includes(coach.role as CoachRole);
+}
+
 export interface CoachProfile {
   id: string;
   full_name: string;
@@ -44,6 +55,7 @@ export interface UpdateCoachInput {
 
 interface AuthContextValue {
   coach: CoachProfile | null;
+  canEdit: boolean;
   token: string | null;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
@@ -242,8 +254,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     clearSession();
   }, [clearSession, token]);
 
+  const canEdit = useMemo(() => hasCoachEditPermission(coach), [coach]);
+
   const value = useMemo<AuthContextValue>(
     () => ({
+      canEdit,
       coach,
       token,
       isLoading,
