@@ -21,6 +21,23 @@ export interface SessionAttendanceRecord {
   updatedAt: string;
 }
 
+export interface SubmittedSessionReport {
+  id: string;
+  date: string;
+  ageGroup: RosterDivision;
+  sessionType: string;
+  attendanceCount: number;
+  readinessRating: string;
+  notes: string;
+  storage?: "supabase" | "file" | "memory" | "local";
+  coachId?: string | null;
+  coachName?: string | null;
+  presentNames?: string[];
+  absentNames?: string[];
+  sessionTitle?: string;
+  dateLabel?: string;
+}
+
 export interface SubmitRosterReportInput {
   ageGroup: RosterDivision;
   sessionTitle: string;
@@ -36,6 +53,7 @@ export interface SubmitRosterReportResult {
   ok: boolean;
   storage: "supabase" | "local";
   attendanceSynced: boolean;
+  report?: SubmittedSessionReport;
   error?: string;
 }
 
@@ -84,6 +102,110 @@ export function normalizeRosterDivision(raw: string): RosterDivision {
   if (raw.includes("U12 (B)") || raw.includes("U12 B")) return "U12 (B)";
   if (raw.includes("U14")) return "U14-16";
   return "U12 (A)";
+}
+
+function parseRosterNamesFromNotes(notes: string, label: "Present" | "Absent"): string[] {
+  const match = notes.match(new RegExp(`${label}\\s*\\(\\d+\\):\\s*([^|]+)`));
+  if (!match?.[1]) return [];
+  const raw = match[1].trim();
+  if (!raw || raw.toLowerCase() === "none") return [];
+  return raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+export function loadSubmittedReports(): SubmittedSessionReport[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(REPORTS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as SubmittedSessionReport[];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((item) => ({
+      ...item,
+      ageGroup: normalizeRosterDivision(String(item.ageGroup ?? "U12 (A)")),
+      presentNames:
+        item.presentNames ?? parseRosterNamesFromNotes(item.notes ?? "", "Present"),
+      absentNames:
+        item.absentNames ?? parseRosterNamesFromNotes(item.notes ?? "", "Absent"),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export function saveSubmittedReports(reports: SubmittedSessionReport[]): void {
+  if (typeof window === "undefined") return;
+  localStorage.setItem(REPORTS_STORAGE_KEY, JSON.stringify(reports));
+}
+
+export async function fetchSubmittedReportsFromBackend(
+  token?: string | null
+): Promise<SubmittedSessionReport[] | null> {
+  const base = resolveApiBase();
+  if (!base) return null;
+  try {
+    const headers: Record<string, string> = {};
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    const res = await fetch(`${base}/api/v1/reports`, {
+      cache: "no-store",
+      headers,
+    });
+    if (!res.ok) return null;
+
+    const rows = (await res.json()) as Array<{
+      id: string;
+      date: string;
+      age_group: string;
+      session_type: string;
+      attendance_count: number;
+      readiness_rating: string;
+      notes: string;
+      coach_id?: string | null;
+      coach_name?: string | null;
+    }>;
+    if (!Array.isArray(rows)) return null;
+
+    const localReports = loadSubmittedReports();
+    const localById = new Map(localReports.map((r) => [r.id, r]));
+
+    const normalized: SubmittedSessionReport[] = rows.map((r) => {
+      const cached = localById.get(r.id);
+      const notes = r.notes ?? "";
+      return {
+        id: r.id,
+        date: r.date,
+        ageGroup: normalizeRosterDivision(r.age_group),
+        sessionType: r.session_type,
+        attendanceCount: r.attendance_count,
+        readinessRating: r.readiness_rating,
+        notes,
+        storage: "supabase",
+        coachId: r.coach_id ?? cached?.coachId ?? null,
+        coachName: r.coach_name ?? cached?.coachName ?? null,
+        presentNames:
+          cached?.presentNames && cached.presentNames.length > 0
+            ? cached.presentNames
+            : parseRosterNamesFromNotes(notes, "Present"),
+        absentNames:
+          cached?.absentNames && cached.absentNames.length > 0
+            ? cached.absentNames
+            : parseRosterNamesFromNotes(notes, "Absent"),
+        sessionTitle: cached?.sessionTitle,
+        dateLabel: cached?.dateLabel,
+      };
+    });
+
+    const remoteIds = new Set(normalized.map((r) => r.id));
+    const localOnly = localReports.filter((r) => !remoteIds.has(r.id));
+    const merged = [...localOnly, ...normalized];
+    saveSubmittedReports(merged);
+    return merged;
+  } catch {
+    return null;
+  }
 }
 
 export function loadPlayers(): PlayerRecord[] {
@@ -279,11 +401,27 @@ export async function submitAttendanceReportToBackend(
 
   const base = resolveApiBase();
   if (!base) {
+    const fallbackReport: SubmittedSessionReport = {
+      id: `local-report-${Date.now()}`,
+      date: todayIso,
+      ageGroup: input.ageGroup,
+      sessionType,
+      attendanceCount: input.presentNames.length,
+      readinessRating,
+      notes,
+      storage: "local",
+      presentNames: input.presentNames,
+      absentNames: input.absentNames,
+      sessionTitle: input.sessionTitle,
+      dateLabel: input.dateLabel,
+    };
+    const existing = loadSubmittedReports();
+    saveSubmittedReports([fallbackReport, ...existing]);
     return {
-      ok: false,
+      ok: true,
       storage: "local",
       attendanceSynced: false,
-      error: "Backend URL is not configured.",
+      report: fallbackReport,
     };
   }
 
@@ -338,35 +476,31 @@ export async function submitAttendanceReportToBackend(
       coach_name?: string | null;
     };
 
-    if (typeof window !== "undefined") {
-      try {
-        const raw = localStorage.getItem(REPORTS_STORAGE_KEY);
-        const existing = raw ? (JSON.parse(raw) as unknown[]) : [];
-        const mapped = {
-          id: created.id,
-          date: created.date,
-          ageGroup: created.age_group,
-          sessionType: created.session_type,
-          attendanceCount: created.attendance_count,
-          readinessRating: created.readiness_rating,
-          notes: created.notes,
-          storage: created.storage ?? "supabase",
-          coachId: created.coach_id ?? null,
-          coachName: created.coach_name ?? null,
-        };
-        localStorage.setItem(
-          REPORTS_STORAGE_KEY,
-          JSON.stringify([mapped, ...existing])
-        );
-      } catch {
-        // ignore localStorage parse error
-      }
-    }
+    const mapped: SubmittedSessionReport = {
+      id: created.id,
+      date: created.date,
+      ageGroup: normalizeRosterDivision(String(created.age_group)),
+      sessionType: created.session_type,
+      attendanceCount: created.attendance_count,
+      readinessRating: created.readiness_rating,
+      notes: created.notes,
+      storage: created.storage ?? "supabase",
+      coachId: created.coach_id ?? null,
+      coachName: created.coach_name ?? null,
+      presentNames: input.presentNames,
+      absentNames: input.absentNames,
+      sessionTitle: input.sessionTitle,
+      dateLabel: input.dateLabel,
+    };
+
+    const existing = loadSubmittedReports().filter((r) => r.id !== mapped.id);
+    saveSubmittedReports([mapped, ...existing]);
 
     return {
       ok: true,
       storage: created.storage === "supabase" ? "supabase" : "local",
       attendanceSynced: true,
+      report: mapped,
     };
   } catch (err) {
     return {
@@ -401,4 +535,23 @@ export function computePlayerAttendanceStats(
   const rate = Math.round((attended / relevantRecords.length) * 100);
   return { attended, total: relevantRecords.length, rate };
 }
-
+export async function deleteSubmittedReportFromBackend(
+  reportId: string,
+  token?: string | null
+): Promise<boolean> {
+  const existing = loadSubmittedReports().filter((r) => r.id !== reportId);
+  saveSubmittedReports(existing);
+  const base = resolveApiBase();
+  if (!base) return true;
+  try {
+    const headers: Record<string, string> = {};
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const res = await fetch(`${base}/api/v1/reports/${encodeURIComponent(reportId)}`, {
+      method: "DELETE",
+      headers,
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}

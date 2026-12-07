@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Check,
+  Download,
+  FileSpreadsheet,
   Play,
   Plus,
   Search,
@@ -13,6 +15,7 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
+import ExcelJS from "exceljs";
 
 import { useAuth } from "@/components/providers/auth-provider";
 import { allBasketballSessions } from "@/data/basketball-sessions-w3-w4";
@@ -21,8 +24,11 @@ import {
   deletePlayerFromBackend,
   fetchAttendanceFromBackend,
   fetchPlayersFromBackend,
+  deleteSubmittedReportFromBackend,
+  fetchSubmittedReportsFromBackend,
   loadAttendanceRecords,
   loadPlayers,
+  loadSubmittedReports,
   ROSTER_DIVISIONS,
   saveAttendanceRecord,
   savePlayers,
@@ -33,13 +39,17 @@ import {
   type PlayerRecord,
   type RosterDivision,
   type SessionAttendanceRecord,
+  type SubmittedSessionReport,
 } from "@/lib/attendance-store";
 import { cn } from "@/lib/utils";
 
 export default function RosterAndAttendancePage() {
-  const { token } = useAuth();
+  const { token, coach } = useAuth();
   const [players, setPlayers] = useState<PlayerRecord[]>([]);
   const [records, setRecords] = useState<SessionAttendanceRecord[]>([]);
+  const [submittedReports, setSubmittedReports] = useState<
+    SubmittedSessionReport[]
+  >([]);
   const [selectedDivision, setSelectedDivision] =
     useState<RosterDivision>("U12 (A)");
   const [selectedSessionId, setSelectedSessionId] = useState<string>("");
@@ -53,12 +63,14 @@ export default function RosterAndAttendancePage() {
   >("High Energy");
   const [reportNotes, setReportNotes] = useState("");
   const [isSubmittingReport, setIsSubmittingReport] = useState(false);
+  const [deletingReportId, setDeletingReportId] = useState<string | null>(null);
   const [submitFeedback, setSubmitFeedback] = useState<string | null>(null);
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
 
   useEffect(() => {
     setPlayers(loadPlayers());
     setRecords(loadAttendanceRecords());
+    setSubmittedReports(loadSubmittedReports());
 
     void fetchPlayersFromBackend().then((remotePlayers) => {
       if (remotePlayers) setPlayers(remotePlayers);
@@ -66,7 +78,10 @@ export default function RosterAndAttendancePage() {
     void fetchAttendanceFromBackend().then((remoteRecords) => {
       if (remoteRecords) setRecords(remoteRecords);
     });
-  }, []);
+    void fetchSubmittedReportsFromBackend(token).then((remoteReports) => {
+      if (remoteReports) setSubmittedReports(remoteReports);
+    });
+  }, [token]);
 
   const divisionSessions = useMemo(() => {
     return allBasketballSessions.filter(
@@ -250,12 +265,225 @@ export default function RosterAndAttendancePage() {
     });
 
     setIsSubmittingReport(false);
-    setReportNotes("");
+
+    if (result.ok) {
+      if (result.report) {
+        const enrichedReport: SubmittedSessionReport = {
+          ...result.report,
+          coachName: result.report.coachName ?? coach?.full_name ?? null,
+        };
+        setSubmittedReports((prev) => [
+          enrichedReport,
+          ...prev.filter((r) => r.id !== enrichedReport.id),
+        ]);
+      } else {
+        setSubmittedReports(loadSubmittedReports());
+      }
+      setReportNotes("");
+      setSubmitFeedback(
+        result.storage === "supabase"
+          ? `Submitted ${selectedDivision} report (${presentNames.length}/${allCategoryPlayers.length} present) to Supabase.`
+          : `Saved ${selectedDivision} report (${presentNames.length}/${allCategoryPlayers.length} present).`
+      );
+    } else {
+      setSubmitFeedback(
+        result.error ?? "Could not submit attendance report."
+      );
+    }
+  }
+
+  async function handleDeleteSubmittedReport(reportId: string) {
+    setDeletingReportId(reportId);
+    setSubmitFeedback(null);
+    const deletedRemote = await deleteSubmittedReportFromBackend(reportId, token);
+    setSubmittedReports((prev) => prev.filter((r) => r.id !== reportId));
+    setDeletingReportId(null);
     setSubmitFeedback(
-      result.storage === "supabase"
-        ? `Submitted ${selectedDivision} report (${presentNames.length}/${allCategoryPlayers.length} present) to Supabase.`
-        : `Saved ${selectedDivision} report (${presentNames.length}/${allCategoryPlayers.length} present).`
+      deletedRemote
+        ? "Deleted report from Supabase."
+        : "Removed report locally (check backend connection for Supabase sync)."
     );
+  }
+
+  async function handleExportReportToExcel(report: SubmittedSessionReport) {
+    const presentList = report.presentNames ?? [];
+    const absentList = report.absentNames ?? [];
+
+    let cleanNotes = "";
+    if (report.notes) {
+      const coachNoteMatch = report.notes.match(/Coach Notes:\s*(.+)$/);
+      if (coachNoteMatch?.[1]) {
+        cleanNotes = coachNoteMatch[1].trim();
+      } else if (!report.notes.startsWith("[")) {
+        cleanNotes = report.notes.trim();
+      }
+    }
+
+    const rosterEntries: Array<{ name: string; status: "PRESENT" | "ABSENT" }> = [
+      ...presentList.map((name) => ({ name, status: "PRESENT" as const })),
+      ...absentList.map((name) => ({ name, status: "ABSENT" as const })),
+    ];
+
+    if (rosterEntries.length === 0) {
+      for (const p of players.filter((pl) => pl.categories.includes(report.ageGroup))) {
+        rosterEntries.push({ name: p.name, status: "PRESENT" });
+      }
+    }
+
+    const totalPlayers = rosterEntries.length;
+    const presentCount =
+      rosterEntries.length > 0
+        ? rosterEntries.filter((r) => r.status === "PRESENT").length
+        : report.attendanceCount;
+    const absentCount = Math.max(0, totalPlayers - presentCount);
+    const attendanceRate =
+      totalPlayers > 0 ? `${Math.round((presentCount / totalPlayers) * 100)}%` : "—";
+
+    const workbook = new ExcelJS.Workbook();
+    const worksheet = workbook.addWorksheet("Attendance Report");
+    const centered: Partial<ExcelJS.Alignment> = {
+      horizontal: "center",
+      vertical: "middle",
+      wrapText: true,
+    };
+
+    worksheet.columns = [
+      { width: 24 },
+      { width: 38 },
+      { width: 24 },
+      { width: 20 },
+    ];
+
+    const borderStyle: Partial<ExcelJS.Borders> = {
+      top: { style: "thin", color: { argb: "FFD1D5DB" } },
+      left: { style: "thin", color: { argb: "FFD1D5DB" } },
+      bottom: { style: "thin", color: { argb: "FFD1D5DB" } },
+      right: { style: "thin", color: { argb: "FFD1D5DB" } },
+    };
+
+    const styleRow = (
+      row: ExcelJS.Row,
+      opts?: { bold?: boolean; fillArgb?: string; fontArgb?: string; height?: number }
+    ) => {
+      if (opts?.height) row.height = opts.height;
+      for (let col = 1; col <= 4; col++) {
+        const cell = row.getCell(col);
+        cell.alignment = centered;
+        cell.font = {
+          name: "Calibri",
+          size: opts?.bold ? 11 : 10,
+          bold: Boolean(opts?.bold),
+          color: { argb: opts?.fontArgb ?? "FF111827" },
+        };
+        if (opts?.fillArgb) {
+          cell.fill = {
+            type: "pattern",
+            pattern: "solid",
+            fgColor: { argb: opts.fillArgb },
+          };
+        }
+        cell.border = borderStyle;
+      }
+    };
+
+    worksheet.mergeCells("A1:D1");
+    const r1 = worksheet.getRow(1);
+    r1.getCell(1).value = "COACHAI BASKETBALL ACADEMY — SESSION ATTENDANCE REPORT";
+    styleRow(r1, { bold: true, fillArgb: "FF14213D", fontArgb: "FFFFFFFF", height: 28 });
+    worksheet.getRow(2).height = 10;
+
+    worksheet.mergeCells("A3:B3");
+    worksheet.mergeCells("C3:D3");
+    const r3 = worksheet.getRow(3);
+    r3.getCell(1).value = "SESSION DETAILS";
+    r3.getCell(3).value = "ATTENDANCE SUMMARY";
+    styleRow(r3, { bold: true, fillArgb: "FFF97316", fontArgb: "FFFFFFFF", height: 22 });
+
+    const pairs: Array<[string, string | number, string, string | number]> = [
+      ["Division / Category", report.ageGroup, "Total Roster", totalPlayers],
+      ["Report Date", report.date, "Present", presentCount],
+      ["Session", report.sessionTitle ?? report.sessionType, "Absent", absentCount],
+      ["Schedule", report.dateLabel ?? report.sessionType, "Attendance Rate", attendanceRate],
+      [
+        "Coach",
+        report.coachName || coach?.full_name || "Academy Staff",
+        "Group Readiness",
+        report.readinessRating,
+      ],
+    ];
+
+    for (const [a, b, c, d] of pairs) {
+      const row = worksheet.addRow([a, b, c, d]);
+      styleRow(row, { height: 21, fillArgb: "FFF9FAFB" });
+      row.getCell(1).font = { name: "Calibri", size: 10, bold: true, color: { argb: "FF374151" } };
+      row.getCell(3).font = { name: "Calibri", size: 10, bold: true, color: { argb: "FF374151" } };
+    }
+
+    const notesRow = worksheet.addRow(["Coach Notes", cleanNotes || "None", "", ""]);
+    worksheet.mergeCells(`B${notesRow.number}:D${notesRow.number}`);
+    styleRow(notesRow, { height: 24, fillArgb: "FFFFFFFF" });
+    notesRow.getCell(1).font = { name: "Calibri", size: 10, bold: true, color: { argb: "FF374151" } };
+
+    worksheet.addRow([]).height = 12;
+    const rollBanner = worksheet.addRow(["PLAYER ROLL CALL", "", "", ""]);
+    worksheet.mergeCells(`A${rollBanner.number}:D${rollBanner.number}`);
+    styleRow(rollBanner, { bold: true, fillArgb: "FF14213D", fontArgb: "FFFFFFFF", height: 22 });
+
+    const headerRow = worksheet.addRow(["#", "Player Name", "Division", "Status"]);
+    styleRow(headerRow, { bold: true, fillArgb: "FFE5E7EB", fontArgb: "FF111827", height: 22 });
+
+    if (rosterEntries.length > 0) {
+      rosterEntries.forEach((entry, idx) => {
+        const pRow = worksheet.addRow([idx + 1, entry.name, report.ageGroup, entry.status]);
+        const isPresent = entry.status === "PRESENT";
+        styleRow(pRow, { height: 20, fillArgb: isPresent ? "FFF0FDF4" : "FFFEF2F2" });
+        pRow.getCell(4).font = {
+          name: "Calibri",
+          size: 10,
+          bold: true,
+          color: { argb: isPresent ? "FF15803D" : "FFB91C1C" },
+        };
+      });
+    } else {
+      const emptyRow = worksheet.addRow([
+        "—",
+        "No individual player records saved for this report",
+        report.ageGroup,
+        "—",
+      ]);
+      styleRow(emptyRow, { height: 20 });
+    }
+
+    worksheet.addRow([]).height = 10;
+    const totalRow = worksheet.addRow([
+      "TOTAL",
+      `${presentCount} Present / ${absentCount} Absent`,
+      report.ageGroup,
+      attendanceRate,
+    ]);
+    styleRow(totalRow, { bold: true, fillArgb: "FFEFF6FF", fontArgb: "FF1E3A8A", height: 22 });
+
+    worksheet.eachRow((row) => {
+      row.alignment = centered;
+      for (let col = 1; col <= 4; col++) {
+        row.getCell(col).alignment = centered;
+      }
+    });
+
+    const buffer = await workbook.xlsx.writeBuffer();
+    const blob = new Blob([buffer], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const safeDivision = report.ageGroup.replace(/[^a-zA-Z0-9_-]/g, "_");
+    const safeDate = report.date.replace(/[^0-9-]/g, "");
+    link.href = url;
+    link.download = `CoachAI_Attendance_${safeDivision}_${safeDate || "session"}.xlsx`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
   }
 
   const summaryCounts = useMemo(() => {
@@ -270,7 +498,7 @@ export default function RosterAndAttendancePage() {
   }, [divisionPlayers, currentStatuses]);
 
   return (
-    <div className="mx-auto max-w-400 space-y-6">
+    <div className="mx-auto max-w-400 space-y-6 pb-24">
       {/* Header */}
       <div className="flex flex-col justify-between gap-4 rounded-2xl border bg-card p-5 shadow-xs lg:flex-row lg:items-center">
         <div>
@@ -630,8 +858,104 @@ export default function RosterAndAttendancePage() {
           </form>
         </aside>
       </div>
+
+      {/* Submitted Session Reports Cards */}
+      <section className="space-y-4 rounded-2xl border bg-card p-5 shadow-xs">
+        <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-2">
+            <FileSpreadsheet className="h-5 w-5 text-primary" />
+            <h2 className="text-base font-bold">
+              Submitted Attendance Reports ({submittedReports.length})
+            </h2>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Click Excel on any report card to download a formatted .xlsx file.
+          </p>
+        </div>
+
+        {submittedReports.length === 0 ? (
+          <div className="rounded-xl border border-dashed bg-muted/20 p-6 text-center text-xs text-muted-foreground">
+            No attendance reports submitted yet. Check off players above and
+            click Submit Report to see a report card here.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {submittedReports.map((report) => {
+              const presentList = report.presentNames ?? [];
+              const absentList = report.absentNames ?? [];
+
+              return (
+                <article
+                  key={report.id}
+                  className="flex flex-col justify-between gap-4 rounded-xl border bg-background/70 p-4 transition hover:border-primary/40"
+                >
+                  <div className="space-y-2.5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-md bg-primary/15 px-2 py-0.5 text-xs font-bold text-primary">
+                            {report.ageGroup}
+                          </span>
+                          <span className="text-xs font-semibold text-muted-foreground">
+                            {report.date}
+                          </span>
+                          <span className="rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                            {report.readinessRating}
+                          </span>
+                        </div>
+                        <h3 className="mt-1.5 truncate text-sm font-bold">
+                          {report.sessionTitle ?? report.sessionType}
+                        </h3>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void handleExportReportToExcel(report)}
+                          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          <span>Excel</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingReportId === report.id}
+                          onClick={() => void handleDeleteSubmittedReport(report.id)}
+                          aria-label="Delete submitted report"
+                          title="Delete report"
+                          className="inline-flex h-9 items-center justify-center rounded-xl border border-destructive/40 bg-destructive/10 px-2.5 text-xs font-semibold text-destructive transition hover:bg-destructive/20 disabled:opacity-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3 text-xs">
+                      <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                        Present: {report.attendanceCount}
+                        {presentList.length > 0 &&
+                          ` (${presentList.join(", ")})`}
+                      </span>
+                      {absentList.length > 0 && (
+                        <span className="text-muted-foreground">
+                          Absent: {absentList.join(", ")}
+                        </span>
+                      )}
+                    </div>
+
+                    {report.notes && (
+                      <p className="line-clamp-2 text-xs text-muted-foreground">
+                        {report.notes}
+                      </p>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
     </div>
   );
 }
-
 
