@@ -174,6 +174,7 @@ export default function RosterAndAttendancePage() {
   }
 
   function handleTogglePresent(playerId: string) {
+    if (!requireCoachEditAccess("update attendance")) return;
     const current = currentStatuses[playerId] ?? "present";
     const nextStatus: AttendanceStatus =
       current === "present" ? "absent" : "present";
@@ -183,6 +184,7 @@ export default function RosterAndAttendancePage() {
   }
 
   function handleMarkAll(status: AttendanceStatus) {
+    if (!requireCoachEditAccess("update attendance")) return;
     const nextStatuses: Record<string, AttendanceStatus> = {};
     for (const p of divisionPlayers) {
       nextStatuses[p.id] = status;
@@ -647,8 +649,10 @@ export default function RosterAndAttendancePage() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              disabled={!canEdit}
+              title={!canEdit ? "Sign in as a coach to mark attendance" : undefined}
               onClick={() => handleMarkAll("present")}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50 dark:text-emerald-300"
             >
               <UserCheck className="h-3.5 w-3.5" />
               All Present
@@ -697,6 +701,26 @@ export default function RosterAndAttendancePage() {
                 {selectedDivision} Players ({divisionPlayers.length})
               </h2>
 
+              {savedBanner && (
+                <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                  {savedBanner}
+                </span>
+              )}
+            </div>
+
+            <div className="relative w-full sm:w-64">
+              <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-muted-foreground" />
+              <input
+                type="text"
+                placeholder="Search player name..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="h-9 w-full rounded-xl border bg-background pr-3 pl-9 text-xs outline-none focus:border-primary"
+              />
+            </div>
+          </div>
+
+
       {!canEdit && (
         <div className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm sm:flex-row sm:items-center">
           <div className="flex items-center gap-2.5">
@@ -718,24 +742,6 @@ export default function RosterAndAttendancePage() {
         </div>
       )}
 
-              {savedBanner && (
-                <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                  {savedBanner}
-                </span>
-              )}
-            </div>
-
-            <div className="relative w-full sm:w-64">
-              <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-muted-foreground" />
-              <input
-                type="text"
-                placeholder="Search player name..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="h-9 w-full rounded-xl border bg-background pr-3 pl-9 text-xs outline-none focus:border-primary"
-              />
-            </div>
-          </div>
 
           <div className="space-y-2.5">
             {divisionPlayers.map((player) => {
@@ -776,11 +782,12 @@ export default function RosterAndAttendancePage() {
                           <button
                             key={cat}
                             type="button"
+                            disabled={!canEdit}
                             onClick={() =>
                               handleToggleExistingPlayerCategory(player.id, cat)
                             }
                             className={cn(
-                              "rounded-md border px-2 py-0.5 text-[11px] font-semibold transition",
+                              "rounded-md border px-2 py-0.5 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-65",
                               assigned
                                 ? "border-primary/40 bg-primary/15 text-primary"
                                 : "border-transparent bg-muted/40 text-muted-foreground/60 hover:border-border hover:text-foreground"
@@ -798,9 +805,11 @@ export default function RosterAndAttendancePage() {
                       type="button"
                       role="checkbox"
                       aria-checked={isPresent}
+                      disabled={!canEdit}
+                      title={!canEdit ? "Sign in as a coach to mark attendance" : undefined}
                       onClick={() => handleTogglePresent(player.id)}
                       className={cn(
-                        "inline-flex h-10 items-center gap-2 rounded-xl border px-3 text-xs font-bold transition",
+                        "inline-flex h-10 items-center gap-2 rounded-xl border px-3 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-65",
                         isPresent
                           ? "border-emerald-600 bg-emerald-600 text-white shadow-xs"
                           : "border-border bg-background text-muted-foreground hover:border-emerald-500/50 hover:text-foreground"
@@ -816,22 +825,27 @@ export default function RosterAndAttendancePage() {
                       >
                         {isPresent && <Check className="h-3 w-3 stroke-[3]" />}
                       </span>
-                      <span>Present</span>
+                      <span>{isPresent ? "Present" : "Absent"}</span>
+                      {!canEdit && <Lock className="h-3 w-3 opacity-80" />}
                     </button>
 
                     <button
                       type="button"
+                      disabled={!canEdit}
+                      title={!canEdit ? "Coach sign-in required" : `Edit ${player.name}`}
                       aria-label={`Edit ${player.name}`}
                       onClick={() => openEditPlayer(player)}
-                      className="rounded-lg p-2 text-muted-foreground transition hover:bg-primary/10 hover:text-primary"
+                      className="rounded-lg p-2 text-muted-foreground transition hover:bg-primary/10 hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <Pencil className="h-4 w-4" />
                     </button>
                     <button
                       type="button"
+                      disabled={!canEdit}
+                      title={!canEdit ? "Coach sign-in required" : `Remove ${player.name}`}
                       aria-label={`Remove ${player.name}`}
                       onClick={() => handleRemovePlayer(player.id)}
-                      className="rounded-lg p-2 text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive"
+                      className="rounded-lg p-2 text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -892,7 +906,7 @@ export default function RosterAndAttendancePage() {
 
               <button
                 type="button"
-                disabled={isSubmittingReport}
+                disabled={!canEdit || isSubmittingReport}
                 onClick={() => void handleSubmitAttendanceReport()}
                 className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-xs transition hover:bg-orange-400 disabled:opacity-60"
               >
@@ -1031,7 +1045,7 @@ export default function RosterAndAttendancePage() {
                         </button>
                         <button
                           type="button"
-                          disabled={deletingReportId === report.id}
+                          disabled={!canEdit || deletingReportId === report.id}
                           onClick={() => void handleDeleteSubmittedReport(report.id)}
                           aria-label="Delete submitted report"
                           title="Delete report"
