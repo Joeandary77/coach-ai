@@ -380,12 +380,6 @@ export default function SettingsPage() {
             </span>
           </button>
         </div>
-
-        <div className="rounded-xl bg-muted/60 p-3.5 text-xs leading-relaxed text-muted-foreground">
-          <strong className="text-foreground">Enforced Youth Safety Guardrails:</strong>{" "}
-          Post-practice Saturday fitness sessions are capped at 30 minutes and
-          strictly exclude basketballs and skipping ropes.
-        </div>
       </section>
     </div>
   );
