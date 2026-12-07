@@ -114,47 +114,47 @@
    ======================================== */
 
 .dark {
-  --background: #0b1220;
-  --foreground: #f8fafc;
+--background: #14213d;
+--foreground: #f8fafc;
 
-  --card: #14213d;
-  --card-foreground: #f8fafc;
+--card: #1b2b4b;
+--card-foreground: #f8fafc;
 
-  --popover: #14213d;
-  --popover-foreground: #f8fafc;
+--popover: #1b2b4b;
+--popover-foreground: #f8fafc;
 
-  --primary: #f97316;
-  --primary-foreground: #14213d;
+--primary: #f97316;
+--primary-foreground: #14213d;
 
-  --secondary: #243453;
-  --secondary-foreground: #f8fafc;
+--secondary: #25375c;
+--secondary-foreground: #f8fafc;
 
-  --muted: #1e293b;
-  --muted-foreground: #94a3b8;
+--muted: #1e3052;
+--muted-foreground: #cbd5e1;
 
-  --accent: #33251e;
-  --accent-foreground: #fdba74;
+--accent: #2c3e63;
+--accent-foreground: #fdba74;
 
-  --destructive: #ef4444;
+--destructive: #ef4444;
 
-  --border: #30405e;
-  --input: #30405e;
-  --ring: #f97316;
+--border: #334870;
+--input: #334870;
+--ring: #f97316;
 
-  --chart-1: #f97316;
-  --chart-2: #60a5fa;
-  --chart-3: #a78bfa;
-  --chart-4: #2dd4bf;
-  --chart-5: #facc15;
+--chart-1: #f97316;
+--chart-2: #60a5fa;
+--chart-3: #a78bfa;
+--chart-4: #2dd4bf;
+--chart-5: #facc15;
 
-  --sidebar: #101a2e;
-  --sidebar-foreground: #f8fafc;
-  --sidebar-primary: #f97316;
-  --sidebar-primary-foreground: #14213d;
-  --sidebar-accent: #243453;
-  --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: #30405e;
-  --sidebar-ring: #f97316;
+--sidebar: #101b33;
+--sidebar-foreground: #f8fafc;
+--sidebar-primary: #f97316;
+--sidebar-primary-foreground: #14213d;
+--sidebar-accent: #25375c;
+--sidebar-accent-foreground: #ffffff;
+--sidebar-border: #334870;
+--sidebar-ring: #f97316;
 }
 
 /* ========================================
@@ -180,6 +180,15 @@
   a[href] {
     @apply cursor-pointer;
   }
+
+  .border {
+    box-shadow: 0 2px 10px rgba(20, 33, 61, 0.06);
+  }
+
+  .dark .border {
+    box-shadow: 0 4px 14px rgba(6, 12, 24, 0.28);
+  }
+
 }
 
 /* Slim, modern scrollbars across desktop browsers */

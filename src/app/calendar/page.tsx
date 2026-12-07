@@ -57,73 +57,92 @@ const GROUP_PILL_STYLES: Record<BasketballAgeGroup, string> = {
     "bg-purple-500/15 text-purple-700 border-purple-500/30 dark:text-purple-300",
 };
 
-function parseNovemberDateKey(dateLabel: string): string | null {
-  // Matches e.g. "Wednesday Nov 4" or "Saturday Nov 28"
-  const match = dateLabel.match(/Nov\s+(\d{1,2})/i);
+const MONTH_NAMES = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+] as const;
+
+const MONTH_SHORT: Record<string, string> = {
+  jan: "01", feb: "02", mar: "03", apr: "04", may: "05", jun: "06",
+  jul: "07", aug: "08", sep: "09", oct: "10", nov: "11", dec: "12",
+};
+
+function parseSessionDateKey(dateLabel: string): string | null {
+  const match = dateLabel.match(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(\d{1,2})\b/i);
   if (!match) return null;
-  const day = Number(match[1]);
-  if (Number.isNaN(day) || day < 1 || day > 30) return null;
-  return `2026-11-${String(day).padStart(2, "0")}`;
+  const monthNum = MONTH_SHORT[match[1].toLowerCase()];
+  const day = Number(match[2]);
+  if (!monthNum || Number.isNaN(day) || day < 1 || day > 31) return null;
+  return `2026-${monthNum}-${String(day).padStart(2, "0")}`;
 }
 
-function getWeekNumberForNovemberDay(day: number): number | null {
-  if (day >= 2 && day <= 8) return 1;
-  if (day >= 9 && day <= 15) return 2;
-  if (day >= 16 && day <= 22) return 3;
-  if (day >= 23 && day <= 29) return 4;
+function getWeekNumberForMonthDay(year: number, monthIndex: number, day: number): number | null {
+  if (year !== 2026) return null;
+  if (monthIndex === 10) {
+    if (day >= 2 && day <= 8) return 1;
+    if (day >= 9 && day <= 15) return 2;
+    if (day >= 16 && day <= 22) return 3;
+    if (day >= 23 && day <= 29) return 4;
+  }
+  if (monthIndex === 11) {
+    if (day >= 2 && day <= 5) return 1;
+    if (day >= 9 && day <= 12) return 2;
+    if (day >= 16 && day <= 19) return 3;
+    if (day >= 23 && day <= 26) return 4;
+  }
   return null;
 }
 
-// November 2026 starts on Sunday Nov 1, 2026 (Mon-first grid has 6 leading days from Oct 26–31)
-function buildNovember2026Grid(): CalendarDayCell[] {
-  const cells: CalendarDayCell[] = [];
+function buildMonthGrid(year: number, monthIndex: number): CalendarDayCell[] {
   const weekdayNames = [
-    "Monday",
-    "Tuesday",
-    "Wednesday",
-    "Thursday",
-    "Friday",
-    "Saturday",
-    "Sunday",
+    "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
   ];
+  const firstDay = new Date(year, monthIndex, 1);
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  const prevMonthDays = new Date(year, monthIndex, 0).getDate();
 
-  // Leading October days: Mon Oct 26 .. Sat Oct 31 (6 days)
-  for (let i = 0; i < 6; i++) {
-    const octDay = 26 + i;
+  // Monday = 0 .. Sunday = 6
+  const leadingCount = (firstDay.getDay() + 6) % 7;
+  const cells: CalendarDayCell[] = [];
+
+  const prevYear = monthIndex === 0 ? year - 1 : year;
+  const prevMonthIdx = monthIndex === 0 ? 11 : monthIndex - 1;
+  for (let i = leadingCount - 1; i >= 0; i--) {
+    const d = prevMonthDays - i;
+    const wIdx = cells.length % 7;
     cells.push({
-      dateKey: `2026-10-${octDay}`,
-      dayOfMonth: octDay,
+      dateKey: `${prevYear}-${String(prevMonthIdx + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`,
+      dayOfMonth: d,
       inCurrentMonth: false,
-      weekdayName: weekdayNames[i],
+      weekdayName: weekdayNames[wIdx],
       weekNumber: null,
     });
   }
 
-  // November 1 .. November 30
-  for (let day = 1; day <= 30; day++) {
-    const gridIndex = 6 + (day - 1);
-    const weekdayName = weekdayNames[gridIndex % 7];
+  for (let day = 1; day <= daysInMonth; day++) {
+    const wIdx = cells.length % 7;
     cells.push({
-      dateKey: `2026-11-${String(day).padStart(2, "0")}`,
+      dateKey: `${year}-${String(monthIndex + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
       dayOfMonth: day,
       inCurrentMonth: true,
-      weekdayName,
-      weekNumber: getWeekNumberForNovemberDay(day),
+      weekdayName: weekdayNames[wIdx],
+      weekNumber: getWeekNumberForMonthDay(year, monthIndex, day),
     });
   }
 
-  // Trailing December days to complete 6 rows (42 cells) or 5 rows (35 cells -> Nov 30 is Monday, so 42 cells completes the row cleanly)
-  let decDay = 1;
+  const nextYear = monthIndex === 11 ? year + 1 : year;
+  const nextMonthIdx = monthIndex === 11 ? 0 : monthIndex + 1;
+  let nextDay = 1;
   while (cells.length < 42) {
-    const weekdayName = weekdayNames[cells.length % 7];
+    const wIdx = cells.length % 7;
     cells.push({
-      dateKey: `2026-12-${String(decDay).padStart(2, "0")}`,
-      dayOfMonth: decDay,
+      dateKey: `${nextYear}-${String(nextMonthIdx + 1).padStart(2, "0")}-${String(nextDay).padStart(2, "0")}`,
+      dayOfMonth: nextDay,
       inCurrentMonth: false,
-      weekdayName,
+      weekdayName: weekdayNames[wIdx],
       weekNumber: null,
     });
-    decDay++;
+    nextDay += 1;
   }
 
   return cells;
@@ -135,10 +154,11 @@ export default function TrainingCalendarPage() {
   >("ALL");
   const [viewMode, setViewMode] = useState<"month" | "week">("month");
   const [selectedWeek, setSelectedWeek] = useState<number>(1);
-  const [selectedDateKey, setSelectedDateKey] =
-    useState<string>("2026-11-04");
+  const [viewYear, setViewYear] = useState<number>(2026);
+  const [viewMonthIndex, setViewMonthIndex] = useState<number>(11); // December 2026
+  const [selectedDateKey, setSelectedDateKey] = useState<string>("2026-12-02");
 
-  const monthCells = useMemo(() => buildNovember2026Grid(), []);
+  const monthCells = useMemo(() => buildMonthGrid(viewYear, viewMonthIndex), [viewYear, viewMonthIndex]);
 
   const filteredSessions = useMemo(() => {
     return allBasketballSessions.filter((session) => {
@@ -152,7 +172,7 @@ export default function TrainingCalendarPage() {
   const sessionsByDate = useMemo(() => {
     const map = new Map<string, BasketballSession[]>();
     for (const session of filteredSessions) {
-      const key = parseNovemberDateKey(session.dateLabel);
+      const key = parseSessionDateKey(session.dateLabel);
       if (!key) continue;
       const existing = map.get(key) ?? [];
       existing.push(session);
@@ -172,7 +192,8 @@ export default function TrainingCalendarPage() {
   const selectedCell = useMemo(() => {
     return (
       monthCells.find((c) => c.dateKey === selectedDateKey) ??
-      monthCells.find((c) => c.dateKey === "2026-11-04")!
+      monthCells.find((c) => c.inCurrentMonth) ??
+      monthCells[0]
     );
   }, [monthCells, selectedDateKey]);
 
@@ -195,8 +216,31 @@ export default function TrainingCalendarPage() {
     }
   }
 
+  function handlePrevMonth() {
+    const prevM = viewMonthIndex === 0 ? 11 : viewMonthIndex - 1;
+    const prevY = viewMonthIndex === 0 ? viewYear - 1 : viewYear;
+    setViewMonthIndex(prevM);
+    setViewYear(prevY);
+    setSelectedDateKey(`${prevY}-${String(prevM + 1).padStart(2, "0")}-01`);
+  }
+
+  function handleNextMonth() {
+    const nextM = viewMonthIndex === 11 ? 0 : viewMonthIndex + 1;
+    const nextY = viewMonthIndex === 11 ? viewYear + 1 : viewYear;
+    setViewMonthIndex(nextM);
+    setViewYear(nextY);
+    setSelectedDateKey(`${nextY}-${String(nextM + 1).padStart(2, "0")}-01`);
+  }
+
   function handleJumpToFirstTrainingDay() {
-    setSelectedDateKey("2026-11-04");
+    if (viewYear === 2026 && viewMonthIndex === 10) {
+      setSelectedDateKey("2026-11-04");
+    } else if (viewYear === 2026 && viewMonthIndex === 11) {
+      setSelectedDateKey("2026-12-02");
+    } else {
+      const firstInMonth = monthCells.find((c) => c.inCurrentMonth);
+      if (firstInMonth) setSelectedDateKey(firstInMonth.dateKey);
+    }
     setSelectedWeek(1);
   }
 
@@ -233,7 +277,27 @@ export default function TrainingCalendarPage() {
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-3">
             <h1 className="text-2xl font-bold tracking-tight md:text-3xl">
-              November 2026
+              <span className="inline-flex items-center gap-2.5">
+      <span>{`${MONTH_NAMES[viewMonthIndex]} ${viewYear}`}</span>
+      <span className="inline-flex items-center gap-1">
+        <button
+          type="button"
+          onClick={handlePrevMonth}
+          aria-label="Previous month"
+          className="rounded-lg border bg-background p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground"
+        >
+          <ChevronLeft className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          onClick={handleNextMonth}
+          aria-label="Next month"
+          className="rounded-lg border bg-background p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground"
+        >
+          <ChevronRight className="h-4 w-4" />
+        </button>
+      </span>
+    </span>
             </h1>
             <span className="rounded-full border border-primary/30 bg-primary/10 px-3 py-0.5 text-xs font-bold text-primary">
               {totalVisibleMonthSessions} Scheduled Sessions
@@ -287,13 +351,6 @@ export default function TrainingCalendarPage() {
               className="rounded-lg p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground disabled:opacity-40"
             >
               <ChevronLeft className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={handleJumpToFirstTrainingDay}
-              className="px-2 text-xs font-semibold hover:text-primary"
-            >
-              Week {selectedWeek} of 4
             </button>
             <button
               type="button"

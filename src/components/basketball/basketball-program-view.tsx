@@ -200,7 +200,7 @@ export function BasketballProgramView() {
     let yes = 0;
     let almost = 0;
     let notYet = 0;
-    activeChecklist.skills.forEach((_, idx) => {
+    (activeChecklist?.skills ?? []).forEach((_, idx) => {
       const val = ratingsMap[`${selectedChecklistId}::${idx}`];
       if (val === "yes") yes += 1;
       else if (val === "almost") almost += 1;
@@ -211,7 +211,7 @@ export function BasketballProgramView() {
       almost,
       notYet,
       evaluated: yes + almost + notYet,
-      total: activeChecklist.skills.length,
+      total: (activeChecklist?.skills ?? []).length,
     };
   }, [activeChecklist, ratingsMap, selectedChecklistId]);
 
@@ -565,7 +565,7 @@ export function BasketballProgramView() {
 
                     {/* Focus & Equipment Tags */}
                     <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-3">
-                      {session.focus.map((tag) => (
+                      {(session.focus ?? []).map((tag) => (
                         <span
                           key={tag}
                           className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary"
@@ -578,7 +578,7 @@ export function BasketballProgramView() {
 
                       <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                         <Package className="h-3.5 w-3.5" />
-                        {session.equipment.join(", ")}
+                        {(session.equipment ?? []).join(", ")}
                       </span>
                     </div>
                   </div>
@@ -587,7 +587,7 @@ export function BasketballProgramView() {
                   {isExpanded && (
                     <div className="space-y-4 border-t bg-muted/20 p-4 sm:p-5">
                       <div className="space-y-3">
-                        {session.blocks.map((block) => (
+                        {(session.blocks ?? []).map((block) => (
                           <div
                             key={block.id}
                             className="rounded-xl border bg-card p-4 shadow-2xs"
@@ -713,7 +713,7 @@ export function BasketballProgramView() {
             </div>
 
             <div className="mt-4 divide-y">
-              {activeChecklist.skills.map((skill, index) => {
+              {(activeChecklist?.skills ?? []).map((skill, index) => {
                 const key = `${selectedChecklistId}::${index}`;
                 const currentRating = ratingsMap[key];
                 const isSaving = savingKey === key;
