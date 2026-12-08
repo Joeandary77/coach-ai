@@ -273,22 +273,36 @@ export default function RosterAndAttendancePage() {
 
   function handleMarkAll(status: AttendanceStatus) {
     if (!requireCoachEditAccess("update attendance")) return;
-    const nextStatuses: Record<string, AttendanceStatus> = {};
-    for (const p of divisionPlayers) {
-      nextStatuses[p.id] = status;
+    const allAlreadyPresent =
+      status === "present" &&
+      divisionPlayers.length > 0 &&
+      divisionPlayers.every((player) => (currentStatuses[player.id] ?? "absent") === "present");
+
+    const nextStatus: AttendanceStatus = allAlreadyPresent ? "absent" : status;
+    const next: Record<string, AttendanceStatus> = { ...currentStatuses };
+    for (const player of divisionPlayers) {
+      next[player.id] = nextStatus;
     }
-    persistAttendance({ ...currentStatuses, ...nextStatuses });
-    setSavedBanner(`All ${status}`);
+    const record = buildCurrentAttendanceRecord(next);
+    const updated = saveAttendanceRecord(record);
+    setRecords(updated);
+    void syncAttendanceToBackend(record);
+    setSavedBanner(nextStatus === "present" ? "All present" : "All absent");
     setTimeout(() => setSavedBanner(null), 1500);
   }
 
   function handleMarkAllPaid() {
     if (!requireCoachEditAccess("update monthly payment status")) return;
+    const allAlreadyPaid =
+      divisionPlayers.length > 0 &&
+      divisionPlayers.every((player) => currentPayments[player.id] === "paid");
+
+    const nextPayment: PaymentStatus = allAlreadyPaid ? "unpaid" : "paid";
     const nextMonthly = { ...monthlyPayments };
     const nextSessionPayments: Record<string, PaymentStatus> = { ...currentPayments };
-    for (const p of divisionPlayers) {
-      nextMonthly[p.id] = "paid";
-      nextSessionPayments[p.id] = "paid";
+    for (const player of divisionPlayers) {
+      nextMonthly[player.id] = nextPayment;
+      nextSessionPayments[player.id] = nextPayment;
     }
     setMonthlyPayments(nextMonthly);
     saveMonthlyPayments(nextMonthly, billingMonthKey);
@@ -300,7 +314,11 @@ export default function RosterAndAttendancePage() {
     const updated = saveAttendanceRecord(record);
     setRecords(updated);
     void syncAttendanceToBackend(record);
-    setSavedBanner(`All paid (${billingMonthKey})`);
+    setSavedBanner(
+      nextPayment === "paid"
+        ? `All paid (${billingMonthKey})`
+        : `All unpaid (${billingMonthKey})`
+    );
     setTimeout(() => setSavedBanner(null), 1500);
   }
 
