@@ -76,6 +76,7 @@ const LOCAL_BACKEND_FALLBACK = "http://127.0.0.1:8000";
 const PLAYERS_STORAGE_KEY = "coachai_players_v2";
 const ATTENDANCE_STORAGE_KEY = "coachai_attendance_v2";
 const REPORTS_STORAGE_KEY = "coachai_session_reports_v1";
+const MONTHLY_PAYMENTS_STORAGE_KEY = "coachai_monthly_payments_v1";
 
 const DEFAULT_PLAYERS: PlayerRecord[] = [
   { id: "p-1", name: "Test 1", categories: ["U8"] },
@@ -588,5 +589,43 @@ export async function deleteSubmittedReportFromBackend(
     return res.ok;
   } catch {
     return false;
+  }
+}
+
+
+export function getCurrentBillingMonthKey(date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  return `${year}-${month}`;
+}
+
+export function loadMonthlyPayments(
+  monthKey = getCurrentBillingMonthKey()
+): Record<string, PaymentStatus> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = localStorage.getItem(MONTHLY_PAYMENTS_STORAGE_KEY);
+    if (!raw) return {};
+    const all = JSON.parse(raw) as Record<string, Record<string, PaymentStatus>>;
+    return all?.[monthKey] ?? {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveMonthlyPayments(
+  payments: Record<string, PaymentStatus>,
+  monthKey = getCurrentBillingMonthKey()
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    const raw = localStorage.getItem(MONTHLY_PAYMENTS_STORAGE_KEY);
+    const all = raw
+      ? (JSON.parse(raw) as Record<string, Record<string, PaymentStatus>>)
+      : {};
+    all[monthKey] = payments;
+    localStorage.setItem(MONTHLY_PAYMENTS_STORAGE_KEY, JSON.stringify(all));
+  } catch {
+    // ignore storage errors
   }
 }

@@ -31,7 +31,10 @@ import {
   fetchPlayersFromBackend,
   deleteSubmittedReportFromBackend,
   fetchSubmittedReportsFromBackend,
+  getCurrentBillingMonthKey,
   loadAttendanceRecords,
+  loadMonthlyPayments,
+  saveMonthlyPayments,
   loadPlayers,
   loadSubmittedReports,
   ROSTER_DIVISIONS,
@@ -53,6 +56,8 @@ export default function RosterAndAttendancePage() {
   const { token, coach, canEdit } = useAuth();
   const [players, setPlayers] = useState<PlayerRecord[]>([]);
   const [records, setRecords] = useState<SessionAttendanceRecord[]>([]);
+  const billingMonthKey = useMemo(() => getCurrentBillingMonthKey(), []);
+  const [monthlyPayments, setMonthlyPayments] = useState<Record<string, PaymentStatus>>({});
   const [submittedReports, setSubmittedReports] = useState<
     SubmittedSessionReport[]
   >([]);
@@ -79,14 +84,49 @@ export default function RosterAndAttendancePage() {
 
   useEffect(() => {
     setPlayers(loadPlayers());
-    setRecords(loadAttendanceRecords());
+    const localRecs = loadAttendanceRecords();
+    setRecords(localRecs);
+    const savedMonthly = loadMonthlyPayments(billingMonthKey);
+    if (Object.keys(savedMonthly).length > 0) {
+      setMonthlyPayments(savedMonthly);
+    } else {
+      const mergedFromRecords: Record<string, PaymentStatus> = {};
+      for (const rec of [...localRecs].reverse()) {
+        if (rec.payments) {
+          for (const [pid, st] of Object.entries(rec.payments)) {
+            if (st === "paid") mergedFromRecords[pid] = "paid";
+          }
+        }
+      }
+      if (Object.keys(mergedFromRecords).length > 0) {
+        setMonthlyPayments(mergedFromRecords);
+        saveMonthlyPayments(mergedFromRecords, billingMonthKey);
+      }
+    }
     setSubmittedReports(loadSubmittedReports());
 
     void fetchPlayersFromBackend().then((remotePlayers) => {
       if (remotePlayers) setPlayers(remotePlayers);
     });
     void fetchAttendanceFromBackend().then((remoteRecords) => {
-      if (remoteRecords) setRecords(remoteRecords);
+      if (!remoteRecords) return;
+      setRecords(remoteRecords);
+      setMonthlyPayments((prev) => {
+        const next = { ...prev };
+        let changed = false;
+        for (const rec of [...remoteRecords].reverse()) {
+          if (rec.payments) {
+            for (const [pid, st] of Object.entries(rec.payments)) {
+              if (st === "paid" && next[pid] !== "paid") {
+                next[pid] = "paid";
+                changed = true;
+              }
+            }
+          }
+        }
+        if (changed) saveMonthlyPayments(next, billingMonthKey);
+        return changed ? next : prev;
+      });
     });
     void fetchSubmittedReportsFromBackend(token).then((remoteReports) => {
       if (remoteReports) setSubmittedReports(remoteReports);
@@ -154,16 +194,14 @@ export default function RosterAndAttendancePage() {
   }, [records, activeSessionKey, players, selectedDivision]);
 
   const currentPayments = useMemo<Record<string, PaymentStatus>>(() => {
-    const existing = records.find((r) => r.sessionKey === activeSessionKey);
     const map: Record<string, PaymentStatus> = {};
     for (const p of players.filter((pl) =>
       pl.categories.includes(selectedDivision)
     )) {
-      const saved = existing?.payments?.[p.id];
-      map[p.id] = saved === "paid" ? "paid" : "unpaid";
+      map[p.id] = monthlyPayments[p.id] === "paid" ? "paid" : "unpaid";
     }
     return map;
-  }, [records, activeSessionKey, players, selectedDivision]);
+  }, [monthlyPayments, players, selectedDivision]);
 
   const paymentSummary = useMemo(() => {
     let paid = 0;
@@ -200,18 +238,26 @@ export default function RosterAndAttendancePage() {
   }
 
   function handleTogglePayment(playerId: string) {
-    if (!requireCoachEditAccess("update session payment status")) return;
+    if (!requireCoachEditAccess("update monthly payment status")) return;
     const current = currentPayments[playerId] ?? "unpaid";
     const nextPayment: PaymentStatus = current === "paid" ? "unpaid" : "paid";
-    const nextPayments = { ...currentPayments, [playerId]: nextPayment };
+    const nextMonthly = { ...monthlyPayments, [playerId]: nextPayment };
+    setMonthlyPayments(nextMonthly);
+    saveMonthlyPayments(nextMonthly, billingMonthKey);
+
+    const nextSessionPayments = { ...currentPayments, [playerId]: nextPayment };
     const record: SessionAttendanceRecord = {
       ...buildCurrentAttendanceRecord(currentStatuses),
-      payments: nextPayments,
+      payments: nextSessionPayments,
     };
     const updated = saveAttendanceRecord(record);
     setRecords(updated);
     void syncAttendanceToBackend(record);
-    setSavedBanner(nextPayment === "paid" ? "Marked Paid" : "Marked Unpaid");
+    setSavedBanner(
+      nextPayment === "paid"
+        ? `Marked Paid (${billingMonthKey})`
+        : `Marked Unpaid (${billingMonthKey})`
+    );
     setTimeout(() => setSavedBanner(null), 1500);
   }
 
@@ -237,19 +283,24 @@ export default function RosterAndAttendancePage() {
   }
 
   function handleMarkAllPaid() {
-    if (!requireCoachEditAccess("update session payment status")) return;
-    const nextPayments: Record<string, PaymentStatus> = { ...currentPayments };
+    if (!requireCoachEditAccess("update monthly payment status")) return;
+    const nextMonthly = { ...monthlyPayments };
+    const nextSessionPayments: Record<string, PaymentStatus> = { ...currentPayments };
     for (const p of divisionPlayers) {
-      nextPayments[p.id] = "paid";
+      nextMonthly[p.id] = "paid";
+      nextSessionPayments[p.id] = "paid";
     }
+    setMonthlyPayments(nextMonthly);
+    saveMonthlyPayments(nextMonthly, billingMonthKey);
+
     const record: SessionAttendanceRecord = {
       ...buildCurrentAttendanceRecord(currentStatuses),
-      payments: nextPayments,
+      payments: nextSessionPayments,
     };
     const updated = saveAttendanceRecord(record);
     setRecords(updated);
     void syncAttendanceToBackend(record);
-    setSavedBanner("All paid");
+    setSavedBanner(`All paid (${billingMonthKey})`);
     setTimeout(() => setSavedBanner(null), 1500);
   }
 
