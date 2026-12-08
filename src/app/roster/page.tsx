@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Check,
+  DollarSign,
   Download,
   FileSpreadsheet,
   Play,
@@ -25,7 +26,6 @@ import ExcelJS from "exceljs";
 import { useAuth } from "@/components/providers/auth-provider";
 import { allBasketballSessions } from "@/data/basketball-sessions-w3-w4";
 import {
-  computePlayerAttendanceStats,
   deletePlayerFromBackend,
   fetchAttendanceFromBackend,
   fetchPlayersFromBackend,
@@ -41,6 +41,7 @@ import {
   syncAttendanceToBackend,
   syncPlayerToBackend,
   type AttendanceStatus,
+  type PaymentStatus,
   type PlayerRecord,
   type RosterDivision,
   type SessionAttendanceRecord,
@@ -152,6 +153,30 @@ export default function RosterAndAttendancePage() {
     return map;
   }, [records, activeSessionKey, players, selectedDivision]);
 
+  const currentPayments = useMemo<Record<string, PaymentStatus>>(() => {
+    const existing = records.find((r) => r.sessionKey === activeSessionKey);
+    const map: Record<string, PaymentStatus> = {};
+    for (const p of players.filter((pl) =>
+      pl.categories.includes(selectedDivision)
+    )) {
+      const saved = existing?.payments?.[p.id];
+      map[p.id] = saved === "paid" ? "paid" : "unpaid";
+    }
+    return map;
+  }, [records, activeSessionKey, players, selectedDivision]);
+
+  const paymentSummary = useMemo(() => {
+    let paid = 0;
+    let unpaid = 0;
+    for (const p of players.filter((pl) =>
+      pl.categories.includes(selectedDivision)
+    )) {
+      if (currentPayments[p.id] === "paid") paid += 1;
+      else unpaid += 1;
+    }
+    return { paid, unpaid };
+  }, [players, selectedDivision, currentPayments]);
+
   function buildCurrentAttendanceRecord(
     statuses: Record<string, AttendanceStatus>
   ): SessionAttendanceRecord {
@@ -162,6 +187,7 @@ export default function RosterAndAttendancePage() {
       ageGroup: selectedDivision,
       sessionTitle: activeSession?.title ?? `${selectedDivision} Practice`,
       statuses,
+      payments: currentPayments,
       updatedAt: new Date().toISOString(),
     };
   }
@@ -171,6 +197,22 @@ export default function RosterAndAttendancePage() {
     const updated = saveAttendanceRecord(record);
     setRecords(updated);
     void syncAttendanceToBackend(record);
+  }
+
+  function handleTogglePayment(playerId: string) {
+    if (!requireCoachEditAccess("update session payment status")) return;
+    const current = currentPayments[playerId] ?? "unpaid";
+    const nextPayment: PaymentStatus = current === "paid" ? "unpaid" : "paid";
+    const nextPayments = { ...currentPayments, [playerId]: nextPayment };
+    const record: SessionAttendanceRecord = {
+      ...buildCurrentAttendanceRecord(currentStatuses),
+      payments: nextPayments,
+    };
+    const updated = saveAttendanceRecord(record);
+    setRecords(updated);
+    void syncAttendanceToBackend(record);
+    setSavedBanner(nextPayment === "paid" ? "Marked Paid" : "Marked Unpaid");
+    setTimeout(() => setSavedBanner(null), 1500);
   }
 
   function handleTogglePresent(playerId: string) {
@@ -191,6 +233,23 @@ export default function RosterAndAttendancePage() {
     }
     persistAttendance({ ...currentStatuses, ...nextStatuses });
     setSavedBanner(`All ${status}`);
+    setTimeout(() => setSavedBanner(null), 1500);
+  }
+
+  function handleMarkAllPaid() {
+    if (!requireCoachEditAccess("update session payment status")) return;
+    const nextPayments: Record<string, PaymentStatus> = { ...currentPayments };
+    for (const p of divisionPlayers) {
+      nextPayments[p.id] = "paid";
+    }
+    const record: SessionAttendanceRecord = {
+      ...buildCurrentAttendanceRecord(currentStatuses),
+      payments: nextPayments,
+    };
+    const updated = saveAttendanceRecord(record);
+    setRecords(updated);
+    void syncAttendanceToBackend(record);
+    setSavedBanner("All paid");
     setTimeout(() => setSavedBanner(null), 1500);
   }
 
@@ -337,6 +396,12 @@ export default function RosterAndAttendancePage() {
     const absentNames = allCategoryPlayers
       .filter((p) => currentStatuses[p.id] === "absent")
       .map((p) => p.name);
+    const paidNames = allCategoryPlayers
+      .filter((p) => currentPayments[p.id] === "paid")
+      .map((p) => p.name);
+    const unpaidNames = allCategoryPlayers
+      .filter((p) => currentPayments[p.id] !== "paid")
+      .map((p) => p.name);
 
     const result = await submitAttendanceReportToBackend({
       ageGroup: selectedDivision,
@@ -344,6 +409,8 @@ export default function RosterAndAttendancePage() {
       dateLabel: activeSession?.dateLabel ?? "Practice Session",
       presentNames,
       absentNames,
+      paidNames,
+      unpaidNames,
       readinessRating,
       extraNotes: reportNotes,
       token,
@@ -394,7 +461,6 @@ export default function RosterAndAttendancePage() {
   async function handleExportReportToExcel(report: SubmittedSessionReport) {
     const presentList = report.presentNames ?? [];
     const absentList = report.absentNames ?? [];
-
     let cleanNotes = "";
     if (report.notes) {
       const coachNoteMatch = report.notes.match(/Coach Notes:\s*(.+)$/);
@@ -405,14 +471,70 @@ export default function RosterAndAttendancePage() {
       }
     }
 
-    const rosterEntries: Array<{ name: string; status: "PRESENT" | "ABSENT" }> = [
-      ...presentList.map((name) => ({ name, status: "PRESENT" as const })),
-      ...absentList.map((name) => ({ name, status: "ABSENT" as const })),
+    const notesPaidMatch = (report.notes ?? "").match(/Paid\s*\(\d+\):\s*([^|]+)/i);
+    const notesUnpaidMatch = (report.notes ?? "").match(/Unpaid\s*\(\d+\):\s*([^|]+)/i);
+    const parsedPaidFromNotes =
+      notesPaidMatch?.[1] && notesPaidMatch[1].trim().toLowerCase() !== "none"
+        ? notesPaidMatch[1].split(",").map((s) => s.trim().toLowerCase()).filter(Boolean)
+        : [];
+    const parsedUnpaidFromNotes =
+      notesUnpaidMatch?.[1] && notesUnpaidMatch[1].trim().toLowerCase() !== "none"
+        ? notesUnpaidMatch[1].split(",").map((s) => s.trim().toLowerCase()).filter(Boolean)
+        : [];
+
+    const paidSet = new Set<string>([
+      ...(report.paidNames ?? []).map((n) => n.trim().toLowerCase()),
+      ...parsedPaidFromNotes,
+    ]);
+    const unpaidSet = new Set<string>([
+      ...(report.unpaidNames ?? []).map((n) => n.trim().toLowerCase()),
+      ...parsedUnpaidFromNotes,
+    ]);
+
+    const matchingRecord = records.find(
+      (rec) =>
+        rec.ageGroup === report.ageGroup &&
+        ((report.dateLabel && rec.dateLabel === report.dateLabel) ||
+          (report.sessionTitle && rec.sessionTitle === report.sessionTitle))
+    );
+
+    const playerNameToId = new Map(
+      players.map((pl) => [pl.name.trim().toLowerCase(), pl.id])
+    );
+
+    const resolvePayment = (playerName: string): "PAID" | "UNPAID" => {
+      const key = playerName.trim().toLowerCase();
+      if (paidSet.has(key)) return "PAID";
+      const pid = playerNameToId.get(key);
+      if (pid && matchingRecord?.payments?.[pid] === "paid") return "PAID";
+      if (unpaidSet.has(key)) return "UNPAID";
+      return "UNPAID";
+    };
+
+    const rosterEntries: Array<{
+      name: string;
+      status: "PRESENT" | "ABSENT";
+      payment: "PAID" | "UNPAID";
+    }> = [
+      ...presentList.map((name) => ({
+        name,
+        status: "PRESENT" as const,
+        payment: resolvePayment(name),
+      })),
+      ...absentList.map((name) => ({
+        name,
+        status: "ABSENT" as const,
+        payment: resolvePayment(name),
+      })),
     ];
 
     if (rosterEntries.length === 0) {
       for (const p of players.filter((pl) => pl.categories.includes(report.ageGroup))) {
-        rosterEntries.push({ name: p.name, status: "PRESENT" });
+        rosterEntries.push({
+          name: p.name,
+          status: "PRESENT",
+          payment: resolvePayment(p.name),
+        });
       }
     }
 
@@ -422,6 +544,8 @@ export default function RosterAndAttendancePage() {
         ? rosterEntries.filter((r) => r.status === "PRESENT").length
         : report.attendanceCount;
     const absentCount = Math.max(0, totalPlayers - presentCount);
+    const paidCount = rosterEntries.filter((r) => r.payment === "PAID").length;
+    const unpaidCount = Math.max(0, totalPlayers - paidCount);
     const attendanceRate =
       totalPlayers > 0 ? `${Math.round((presentCount / totalPlayers) * 100)}%` : "—";
 
@@ -434,10 +558,11 @@ export default function RosterAndAttendancePage() {
     };
 
     worksheet.columns = [
-      { width: 24 },
-      { width: 38 },
-      { width: 24 },
-      { width: 20 },
+      { width: 10 },
+      { width: 32 },
+      { width: 18 },
+      { width: 16 },
+      { width: 16 },
     ];
 
     const borderStyle: Partial<ExcelJS.Borders> = {
@@ -452,7 +577,7 @@ export default function RosterAndAttendancePage() {
       opts?: { bold?: boolean; fillArgb?: string; fontArgb?: string; height?: number }
     ) => {
       if (opts?.height) row.height = opts.height;
-      for (let col = 1; col <= 4; col++) {
+      for (let col = 1; col <= 5; col++) {
         const cell = row.getCell(col);
         cell.alignment = centered;
         cell.font = {
@@ -472,23 +597,23 @@ export default function RosterAndAttendancePage() {
       }
     };
 
-    worksheet.mergeCells("A1:D1");
+    worksheet.mergeCells("A1:E1");
     const r1 = worksheet.getRow(1);
-    r1.getCell(1).value = "COACHAI BASKETBALL ACADEMY — SESSION ATTENDANCE REPORT";
+    r1.getCell(1).value = "COACHAI BASKETBALL ACADEMY — SESSION ATTENDANCE & PAYMENT REPORT";
     styleRow(r1, { bold: true, fillArgb: "FF14213D", fontArgb: "FFFFFFFF", height: 28 });
     worksheet.getRow(2).height = 10;
 
     worksheet.mergeCells("A3:B3");
-    worksheet.mergeCells("C3:D3");
+    worksheet.mergeCells("C3:E3");
     const r3 = worksheet.getRow(3);
     r3.getCell(1).value = "SESSION DETAILS";
-    r3.getCell(3).value = "ATTENDANCE SUMMARY";
+    r3.getCell(3).value = "ATTENDANCE & PAYMENT SUMMARY";
     styleRow(r3, { bold: true, fillArgb: "FFF97316", fontArgb: "FFFFFFFF", height: 22 });
 
     const pairs: Array<[string, string | number, string, string | number]> = [
       ["Division / Category", report.ageGroup, "Total Roster", totalPlayers],
-      ["Report Date", report.date, "Present", presentCount],
-      ["Session", report.sessionTitle ?? report.sessionType, "Absent", absentCount],
+      ["Report Date", report.date, "Present / Absent", `${presentCount} Present / ${absentCount} Absent`],
+      ["Session", report.sessionTitle ?? report.sessionType, "Paid / Unpaid", `${paidCount} Paid / ${unpaidCount} Unpaid`],
       ["Schedule", report.dateLabel ?? report.sessionType, "Attendance Rate", attendanceRate],
       [
         "Coach",
@@ -499,29 +624,37 @@ export default function RosterAndAttendancePage() {
     ];
 
     for (const [a, b, c, d] of pairs) {
-      const row = worksheet.addRow([a, b, c, d]);
+      const row = worksheet.addRow([a, b, c, d, ""]);
+      worksheet.mergeCells(`D${row.number}:E${row.number}`);
       styleRow(row, { height: 21, fillArgb: "FFF9FAFB" });
       row.getCell(1).font = { name: "Calibri", size: 10, bold: true, color: { argb: "FF374151" } };
       row.getCell(3).font = { name: "Calibri", size: 10, bold: true, color: { argb: "FF374151" } };
     }
 
-    const notesRow = worksheet.addRow(["Coach Notes", cleanNotes || "None", "", ""]);
-    worksheet.mergeCells(`B${notesRow.number}:D${notesRow.number}`);
+    const notesRow = worksheet.addRow(["Coach Notes", cleanNotes || "None", "", "", ""]);
+    worksheet.mergeCells(`B${notesRow.number}:E${notesRow.number}`);
     styleRow(notesRow, { height: 24, fillArgb: "FFFFFFFF" });
     notesRow.getCell(1).font = { name: "Calibri", size: 10, bold: true, color: { argb: "FF374151" } };
 
     worksheet.addRow([]).height = 12;
-    const rollBanner = worksheet.addRow(["PLAYER ROLL CALL", "", "", ""]);
-    worksheet.mergeCells(`A${rollBanner.number}:D${rollBanner.number}`);
+    const rollBanner = worksheet.addRow(["PLAYER ROLL CALL & PAYMENT", "", "", "", ""]);
+    worksheet.mergeCells(`A${rollBanner.number}:E${rollBanner.number}`);
     styleRow(rollBanner, { bold: true, fillArgb: "FF14213D", fontArgb: "FFFFFFFF", height: 22 });
 
-    const headerRow = worksheet.addRow(["#", "Player Name", "Division", "Status"]);
+    const headerRow = worksheet.addRow(["#", "Player Name", "Division", "Status", "Payment"]);
     styleRow(headerRow, { bold: true, fillArgb: "FFE5E7EB", fontArgb: "FF111827", height: 22 });
 
     if (rosterEntries.length > 0) {
       rosterEntries.forEach((entry, idx) => {
-        const pRow = worksheet.addRow([idx + 1, entry.name, report.ageGroup, entry.status]);
+        const pRow = worksheet.addRow([
+          idx + 1,
+          entry.name,
+          report.ageGroup,
+          entry.status,
+          entry.payment,
+        ]);
         const isPresent = entry.status === "PRESENT";
+        const isPaid = entry.payment === "PAID";
         styleRow(pRow, { height: 20, fillArgb: isPresent ? "FFF0FDF4" : "FFFEF2F2" });
         pRow.getCell(4).font = {
           name: "Calibri",
@@ -529,12 +662,19 @@ export default function RosterAndAttendancePage() {
           bold: true,
           color: { argb: isPresent ? "FF15803D" : "FFB91C1C" },
         };
+        pRow.getCell(5).font = {
+          name: "Calibri",
+          size: 10,
+          bold: true,
+          color: { argb: isPaid ? "FF0369A1" : "FFB45309" },
+        };
       });
     } else {
       const emptyRow = worksheet.addRow([
         "—",
         "No individual player records saved for this report",
         report.ageGroup,
+        "—",
         "—",
       ]);
       styleRow(emptyRow, { height: 20 });
@@ -544,14 +684,15 @@ export default function RosterAndAttendancePage() {
     const totalRow = worksheet.addRow([
       "TOTAL",
       `${presentCount} Present / ${absentCount} Absent`,
-      report.ageGroup,
+      `${paidCount} Paid / ${unpaidCount} Unpaid`,
       attendanceRate,
+      `${paidCount}/${totalPlayers} Paid`,
     ]);
     styleRow(totalRow, { bold: true, fillArgb: "FFEFF6FF", fontArgb: "FF1E3A8A", height: 22 });
 
     worksheet.eachRow((row) => {
       row.alignment = centered;
-      for (let col = 1; col <= 4; col++) {
+      for (let col = 1; col <= 5; col++) {
         row.getCell(col).alignment = centered;
       }
     });
@@ -628,15 +769,37 @@ export default function RosterAndAttendancePage() {
 
       {/* Session Roll-Call Selector & KPI Bar */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="flex flex-col justify-between gap-3 rounded-2xl border bg-card p-5 shadow-xs sm:flex-row sm:items-center lg:col-span-8">
-          <div className="min-w-0 flex-1 space-y-1">
-            <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              Active Roll-Call Session
-            </label>
+        <div className="flex flex-col justify-between gap-4 rounded-2xl border bg-card p-5 shadow-xs lg:col-span-8">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <label
+                htmlFor="rollcall-session-select"
+                className="text-xs font-bold uppercase tracking-wider text-muted-foreground"
+              >
+                Active Roll-Call Session
+              </label>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Select a practice slot and apply bulk roll-call or payment actions
+              </p>
+            </div>
+
+            {activeSession && (
+              <Link
+                href={`/live-session?session=${encodeURIComponent(activeSession.id)}`}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-xs transition hover:bg-orange-400"
+              >
+                <Play className="h-3.5 w-3.5" />
+                <span>Start Session</span>
+              </Link>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
             <select
+              id="rollcall-session-select"
               value={selectedSessionId}
               onChange={(e) => setSelectedSessionId(e.target.value)}
-              className="h-10 w-full rounded-xl border bg-background px-3 text-sm font-semibold outline-none focus:border-primary"
+              className="h-10 min-w-0 flex-1 rounded-xl border bg-background px-3.5 text-sm font-semibold outline-none transition focus:border-primary"
             >
               {divisionSessions.map((sess) => (
                 <option key={sess.id} value={sess.id}>
@@ -644,29 +807,28 @@ export default function RosterAndAttendancePage() {
                 </option>
               ))}
             </select>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={!canEdit}
-              title={!canEdit ? "Sign in as a coach to mark attendance" : undefined}
-              onClick={() => handleMarkAll("present")}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50 dark:text-emerald-300"
-            >
-              <UserCheck className="h-3.5 w-3.5" />
-              All Present
-            </button>
-
-            {activeSession && (
-              <Link
-                href={`/live-session?session=${encodeURIComponent(activeSession.id)}`}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-xs font-semibold text-primary-foreground transition hover:bg-orange-400"
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                disabled={!canEdit}
+                onClick={() => handleMarkAll("present")}
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50 dark:text-emerald-300"
               >
-                <Play className="h-3.5 w-3.5" />
-                Start Session
-              </Link>
-            )}
+                <UserCheck className="h-3.5 w-3.5" />
+                <span>All Present</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={!canEdit}
+                onClick={handleMarkAllPaid}
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-sky-500/30 bg-sky-500/10 px-3.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-500/20 disabled:cursor-not-allowed disabled:opacity-50 dark:text-sky-300"
+              >
+                <Check className="h-3.5 w-3.5" />
+                <span>All Paid</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -686,6 +848,22 @@ export default function RosterAndAttendancePage() {
             </p>
             <p className="mt-1 text-2xl font-bold text-foreground">
               {summaryCounts.absent}
+            </p>
+          </div>
+          <div className="rounded-xl bg-sky-500/10 p-3 text-center">
+            <p className="text-xs font-semibold text-sky-700 dark:text-sky-300">
+              Paid
+            </p>
+            <p className="mt-1 text-2xl font-bold text-sky-600 dark:text-sky-400">
+              {paymentSummary.paid}
+            </p>
+          </div>
+          <div className="rounded-xl bg-amber-500/10 p-3 text-center">
+            <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
+              Unpaid
+            </p>
+            <p className="mt-1 text-2xl font-bold text-amber-600 dark:text-amber-400">
+              {paymentSummary.unpaid}
             </p>
           </div>
         </div>
@@ -743,15 +921,12 @@ export default function RosterAndAttendancePage() {
       )}
 
 
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             {divisionPlayers.map((player) => {
               const isPresent =
                 (currentStatuses[player.id] ?? "present") === "present";
-              const stats = computePlayerAttendanceStats(
-                player.id,
-                player.categories,
-                records
-              );
+              const isPaid =
+                (currentPayments[player.id] ?? "unpaid") === "paid";
 
               return (
                 <div
@@ -768,36 +943,8 @@ export default function RosterAndAttendancePage() {
                       <span className="truncate text-sm font-bold">
                         {player.name}
                       </span>
-                      <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
-                        {stats.rate}%
-                        {stats.total > 0 &&
-                          ` (${stats.attended}/${stats.total})`}
-                      </span>
                     </div>
 
-                    <div className="flex flex-wrap gap-1">
-                      {ROSTER_DIVISIONS.map((cat) => {
-                        const assigned = player.categories.includes(cat);
-                        return (
-                          <button
-                            key={cat}
-                            type="button"
-                            disabled={!canEdit}
-                            onClick={() =>
-                              handleToggleExistingPlayerCategory(player.id, cat)
-                            }
-                            className={cn(
-                              "rounded-md border px-2 py-0.5 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-65",
-                              assigned
-                                ? "border-primary/40 bg-primary/15 text-primary"
-                                : "border-transparent bg-muted/40 text-muted-foreground/60 hover:border-border hover:text-foreground"
-                            )}
-                          >
-                            {cat}
-                          </button>
-                        );
-                      })}
-                    </div>
                   </div>
 
                   <div className="flex shrink-0 items-center gap-1.5">
@@ -809,10 +956,10 @@ export default function RosterAndAttendancePage() {
                       title={!canEdit ? "Sign in as a coach to mark attendance" : undefined}
                       onClick={() => handleTogglePresent(player.id)}
                       className={cn(
-                        "inline-flex h-10 items-center gap-2 rounded-xl border px-3 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-65",
+                        "inline-flex h-9 min-w-[96px] items-center justify-center gap-2 rounded-lg border px-3 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-60",
                         isPresent
-                          ? "border-emerald-600 bg-emerald-600 text-white shadow-xs"
-                          : "border-border bg-background text-muted-foreground hover:border-emerald-500/50 hover:text-foreground"
+                          ? "border-emerald-600/90 bg-emerald-600 text-white"
+                          : "border-border bg-background text-muted-foreground hover:border-emerald-500/40 hover:text-foreground"
                       )}
                     >
                       <span
@@ -827,6 +974,35 @@ export default function RosterAndAttendancePage() {
                       </span>
                       <span>{isPresent ? "Present" : "Absent"}</span>
                       {!canEdit && <Lock className="h-3 w-3 opacity-80" />}
+                    </button>
+
+                    <button
+                      type="button"
+                      aria-pressed={isPaid}
+                      disabled={!canEdit}
+                      title={
+                        !canEdit
+                          ? "Sign in as a coach to toggle session payment"
+                          : isPaid
+                            ? "Paid for session (click to mark Unpaid)"
+                            : "Unpaid for session (click to mark Paid)"
+                      }
+                      onClick={() => handleTogglePayment(player.id)}
+                      className={cn(
+                        "inline-flex h-9 min-w-[88px] items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-60",
+                        isPaid
+                          ? "border-sky-500/30 bg-sky-500/12 text-sky-700 hover:bg-sky-500/20 dark:text-sky-300"
+                          : "border-border bg-muted/40 text-muted-foreground hover:border-amber-500/40 hover:bg-amber-500/10 hover:text-amber-700 dark:hover:text-amber-300"
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "h-1.5 w-1.5 rounded-full",
+                          isPaid ? "bg-sky-500" : "bg-amber-500/80"
+                        )}
+                      />
+                      <span>{isPaid ? "Paid" : "Unpaid"}</span>
+                      {!canEdit && <Lock className="h-3 w-3 opacity-75" />}
                     </button>
 
                     <button
@@ -1066,6 +1242,16 @@ export default function RosterAndAttendancePage() {
                       {absentList.length > 0 && (
                         <span className="text-muted-foreground">
                           Absent: {absentList.join(", ")}
+                        </span>
+                      )}
+                      {(report.paidNames && report.paidNames.length > 0) && (
+                        <span className="font-semibold text-sky-600 dark:text-sky-400">
+                          Paid ({report.paidNames.length}): {report.paidNames.join(", ")}
+                        </span>
+                      )}
+                      {(report.unpaidNames && report.unpaidNames.length > 0) && (
+                        <span className="font-medium text-amber-700 dark:text-amber-400">
+                          Unpaid ({report.unpaidNames.length}): {report.unpaidNames.join(", ")}
                         </span>
                       )}
                     </div>

@@ -4,6 +4,8 @@ export type RosterDivision = "U8" | "U10" | "U12 (B)" | "U12 (A)" | "U14-16";
 
 export type AttendanceStatus = "present" | "absent";
 
+export type PaymentStatus = "paid" | "unpaid";
+
 export interface PlayerRecord {
   id: string;
   name: string;
@@ -18,6 +20,7 @@ export interface SessionAttendanceRecord {
   ageGroup: RosterDivision;
   sessionTitle: string;
   statuses: Record<string, AttendanceStatus>;
+  payments?: Record<string, PaymentStatus>;
   updatedAt: string;
 }
 
@@ -34,6 +37,8 @@ export interface SubmittedSessionReport {
   coachName?: string | null;
   presentNames?: string[];
   absentNames?: string[];
+  paidNames?: string[];
+  unpaidNames?: string[];
   sessionTitle?: string;
   dateLabel?: string;
 }
@@ -44,6 +49,8 @@ export interface SubmitRosterReportInput {
   dateLabel: string;
   presentNames: string[];
   absentNames: string[];
+  paidNames?: string[];
+  unpaidNames?: string[];
   readinessRating?: "High Energy" | "Normal" | "Fatigued — Adapted";
   extraNotes?: string;
   token?: string | null;
@@ -104,7 +111,7 @@ export function normalizeRosterDivision(raw: string): RosterDivision {
   return "U12 (A)";
 }
 
-function parseRosterNamesFromNotes(notes: string, label: "Present" | "Absent"): string[] {
+function parseRosterNamesFromNotes(notes: string, label: "Present" | "Absent" | "Paid" | "Unpaid"): string[] {
   const match = notes.match(new RegExp(`${label}\\s*\\(\\d+\\):\\s*([^|]+)`));
   if (!match?.[1]) return [];
   const raw = match[1].trim();
@@ -129,6 +136,10 @@ export function loadSubmittedReports(): SubmittedSessionReport[] {
         item.presentNames ?? parseRosterNamesFromNotes(item.notes ?? "", "Present"),
       absentNames:
         item.absentNames ?? parseRosterNamesFromNotes(item.notes ?? "", "Absent"),
+      paidNames:
+        item.paidNames ?? parseRosterNamesFromNotes(item.notes ?? "", "Paid"),
+      unpaidNames:
+        item.unpaidNames ?? parseRosterNamesFromNotes(item.notes ?? "", "Unpaid"),
     }));
   } catch {
     return [];
@@ -193,6 +204,14 @@ export async function fetchSubmittedReportsFromBackend(
           cached?.absentNames && cached.absentNames.length > 0
             ? cached.absentNames
             : parseRosterNamesFromNotes(notes, "Absent"),
+        paidNames:
+          cached?.paidNames && cached.paidNames.length > 0
+            ? cached.paidNames
+            : parseRosterNamesFromNotes(notes, "Paid"),
+        unpaidNames:
+          cached?.unpaidNames && cached.unpaidNames.length > 0
+            ? cached.unpaidNames
+            : parseRosterNamesFromNotes(notes, "Unpaid"),
         sessionTitle: cached?.sessionTitle,
         dateLabel: cached?.dateLabel,
       };
@@ -330,6 +349,7 @@ export async function fetchAttendanceFromBackend(): Promise<
       age_group: string;
       session_title: string;
       statuses: Record<string, AttendanceStatus>;
+      payments?: Record<string, PaymentStatus>;
       updated_at: string;
     }>;
     if (!Array.isArray(rows)) return null;
@@ -340,6 +360,7 @@ export async function fetchAttendanceFromBackend(): Promise<
       ageGroup: normalizeRosterDivision(r.age_group),
       sessionTitle: r.session_title,
       statuses: r.statuses ?? {},
+      payments: r.payments ?? {},
       updatedAt: r.updated_at,
     }));
     if (typeof window !== "undefined") {
@@ -367,6 +388,7 @@ export async function syncAttendanceToBackend(
         age_group: record.ageGroup,
         session_title: record.sessionTitle,
         statuses: record.statuses,
+        payments: record.payments ?? {},
       }),
     });
     return res.ok;
@@ -389,11 +411,22 @@ export async function submitAttendanceReportToBackend(
     input.presentNames.length > 0 ? input.presentNames.join(", ") : "None";
   const absentList =
     input.absentNames.length > 0 ? input.absentNames.join(", ") : "None";
+  const paidArr = input.paidNames ?? [];
+  const unpaidArr = input.unpaidNames ?? [];
+  const hasPaymentTracking = paidArr.length > 0 || unpaidArr.length > 0;
   const noteParts = [
     `[${input.ageGroup}] ${input.sessionTitle} (${input.dateLabel})`,
     `Present (${input.presentNames.length}): ${presentList}`,
     `Absent (${input.absentNames.length}): ${absentList}`,
   ];
+  if (hasPaymentTracking) {
+    noteParts.push(
+      `Paid (${paidArr.length}): ${paidArr.length > 0 ? paidArr.join(", ") : "None"}`
+    );
+    noteParts.push(
+      `Unpaid (${unpaidArr.length}): ${unpaidArr.length > 0 ? unpaidArr.join(", ") : "None"}`
+    );
+  }
   if (input.extraNotes && input.extraNotes.trim()) {
     noteParts.push(`Coach Notes: ${input.extraNotes.trim()}`);
   }
@@ -412,6 +445,8 @@ export async function submitAttendanceReportToBackend(
       storage: "local",
       presentNames: input.presentNames,
       absentNames: input.absentNames,
+      paidNames: input.paidNames,
+      unpaidNames: input.unpaidNames,
       sessionTitle: input.sessionTitle,
       dateLabel: input.dateLabel,
     };

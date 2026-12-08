@@ -488,6 +488,7 @@ class AttendanceUpsertIn(BaseModel):
     age_group: str
     session_title: str = "Practice"
     statuses: dict[str, str]
+    payments: dict[str, str] = {}
 
 
 @app.get("/api/v1/players")
