@@ -1001,22 +1001,42 @@ export default function RosterAndAttendancePage() {
                 <div
                   key={player.id}
                   className={cn(
-                    "flex items-center justify-between gap-3 rounded-xl border p-3 transition-colors",
+                    "flex flex-col gap-2.5 rounded-xl border p-3 transition-colors sm:flex-row sm:items-center sm:justify-between sm:gap-3",
                     isPresent
                       ? "border-emerald-500/30 bg-emerald-500/5"
                       : "bg-background/60"
                   )}
                 >
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="truncate text-sm font-bold">
-                        {player.name}
-                      </span>
-                    </div>
+                  <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
+                    <span className="text-[15px] font-bold leading-snug tracking-tight break-words sm:truncate sm:text-sm">
+                      {player.name}
+                    </span>
 
+                    <div className="flex shrink-0 items-center gap-1 sm:hidden">
+                      <button
+                        type="button"
+                        disabled={!canEdit}
+                        title={!canEdit ? "Coach sign-in required" : `Edit ${player.name}`}
+                        aria-label={`Edit ${player.name}`}
+                        onClick={() => openEditPlayer(player)}
+                        className="rounded-lg p-1.5 text-muted-foreground transition hover:bg-primary/10 hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!canEdit}
+                        title={!canEdit ? "Coach sign-in required" : `Remove ${player.name}`}
+                        aria-label={`Remove ${player.name}`}
+                        onClick={() => handleRemovePlayer(player.id)}
+                        className="rounded-lg p-1.5 text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-1.5">
+                  <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0 sm:items-center sm:gap-1.5">
                     <button
                       type="button"
                       role="checkbox"
@@ -1025,7 +1045,7 @@ export default function RosterAndAttendancePage() {
                       title={!canEdit ? "Sign in as a coach to mark attendance" : undefined}
                       onClick={() => handleTogglePresent(player.id)}
                       className={cn(
-                        "inline-flex h-9 min-w-[96px] items-center justify-center gap-2 rounded-lg border px-3 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-60",
+                        "inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg border px-3 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 sm:h-9 sm:w-auto sm:min-w-[96px]",
                         isPresent
                           ? "border-emerald-600/90 bg-emerald-600 text-white"
                           : "border-border bg-background text-muted-foreground hover:border-emerald-500/40 hover:text-foreground"
@@ -1051,14 +1071,14 @@ export default function RosterAndAttendancePage() {
                       disabled={!canEdit}
                       title={
                         !canEdit
-                          ? "Sign in as a coach to toggle session payment"
+                          ? "Sign in as a coach to toggle monthly payment"
                           : isPaid
-                            ? "Paid for session (click to mark Unpaid)"
-                            : "Unpaid for session (click to mark Paid)"
+                            ? "Paid this month (click to mark Unpaid)"
+                            : "Unpaid this month (click to mark Paid)"
                       }
                       onClick={() => handleTogglePayment(player.id)}
                       className={cn(
-                        "inline-flex h-9 min-w-[88px] items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-60",
+                        "inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 sm:h-9 sm:w-auto sm:min-w-[88px]",
                         isPaid
                           ? "border-sky-500/30 bg-sky-500/12 text-sky-700 hover:bg-sky-500/20 dark:text-sky-300"
                           : "border-border bg-muted/40 text-muted-foreground hover:border-amber-500/40 hover:bg-amber-500/10 hover:text-amber-700 dark:hover:text-amber-300"
@@ -1080,7 +1100,7 @@ export default function RosterAndAttendancePage() {
                       title={!canEdit ? "Coach sign-in required" : `Edit ${player.name}`}
                       aria-label={`Edit ${player.name}`}
                       onClick={() => openEditPlayer(player)}
-                      className="rounded-lg p-2 text-muted-foreground transition hover:bg-primary/10 hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
+                      className="hidden rounded-lg p-2 text-muted-foreground transition hover:bg-primary/10 hover:text-primary disabled:cursor-not-allowed disabled:opacity-40 sm:inline-flex"
                     >
                       <Pencil className="h-4 w-4" />
                     </button>
@@ -1090,7 +1110,7 @@ export default function RosterAndAttendancePage() {
                       title={!canEdit ? "Coach sign-in required" : `Remove ${player.name}`}
                       aria-label={`Remove ${player.name}`}
                       onClick={() => handleRemovePlayer(player.id)}
-                      className="rounded-lg p-2 text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive disabled:cursor-not-allowed disabled:opacity-40"
+                      className="hidden rounded-lg p-2 text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive disabled:cursor-not-allowed disabled:opacity-40 sm:inline-flex"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
